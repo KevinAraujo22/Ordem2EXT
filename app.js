@@ -21,7 +21,7 @@ async function loadVersion(){try{const m=await fetch('./manifest.json',{cache:'n
 async function loadRoomState(){const meta=await OBR.room.getMetadata();state.roomState=normalizeRuntimeState(meta[ROOM_STATE_KEY])}
 async function saveRoomState(next){const size=validateStateSize(next);if(!size.ok)throw new Error(`Estado excederia ${(size.bytes/1024).toFixed(1)} KB.`);await OBR.room.setMetadata({[ROOM_STATE_KEY]:next});state.roomState=normalizeRuntimeState(next)}
 async function assignCharacter(characterId,playerId){if(state.role!=='GM')return;const next=normalizeRuntimeState(state.roomState);for(const id of Object.keys(CHARACTERS)){if(next.assignments[id]?.playerId===playerId&&playerId)delete next.assignments[id]}if(!playerId)delete next.assignments[characterId];else{const p=state.party.find(x=>x.id===playerId);next.assignments[characterId]={playerId,playerName:p?.name||'Jogador'}}await saveRoomState(next);render()}
-async function openSheet(id){await OBR.modal.open({id:SHEET_MODAL_ID,url:`/sheet.html?id=${encodeURIComponent(id)}${openedFromChat?'&from=chat':''}`,fullScreen:true})}
+async function openSheet(id){await OBR.modal.open({id:SHEET_MODAL_ID,url:`./sheet.html?id=${encodeURIComponent(id)}${openedFromChat?'&from=chat':''}`,fullScreen:true})}
 async function closeToChat(){if(!OBR.isAvailable){history.back();return}try{await OBR.modal.close(parentModalId)}catch{history.back()}}
 
 function playerOptions(currentId=''){
