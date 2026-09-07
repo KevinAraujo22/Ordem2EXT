@@ -1,19 +1,17 @@
 import { CHARACTERS, defaultRuntimeState } from './characters.js';
 
 // ---------------------------------------------------------------------------
-// IDENTIDADE DA EXTENSAO
-// Troque "com.minhamesa.fichas" por um namespace unico seu (dominio invertido).
+// IDENTIDADE DA EXTENSAO (namespace unico desta mesa: github.com/KevinAraujo22).
 // Isso mantem o estado da SUA extensao separado do estado de qualquer outra
-// ficha instalada na mesma sala do Owlbear. Mude uma vez e nao mexa depois:
-// se mudar dps de a mesa ja ter jogado, os PV/PD/atribuicoes salvos "somem"
-// (na verdade ficam presos na chave antiga).
+// ficha instalada na mesma sala do Owlbear. NAO mude depois que a mesa ja jogou:
+// se mudar, os PV/PD/atribuicoes salvos ficam presos na chave antiga.
 // ---------------------------------------------------------------------------
-export const ID = 'com.minhamesa.fichas';
-export const ROOM_STATE_KEY = 'com.minhamesa.fichas/state-v1';
-export const SYNC_CHANNEL = 'com.minhamesa.fichas/sync-v1';
+export const ID = 'io.github.kevinaraujo22.ordem2ext';
+export const ROOM_STATE_KEY = 'io.github.kevinaraujo22.ordem2ext/state-v1';
+export const SYNC_CHANNEL = 'io.github.kevinaraujo22.ordem2ext/sync-v1';
 // Canal opcional para uma extensao de chat externa ouvir as rolagens.
 // Deixe como esta se voce nao tem uma extensao de chat separada.
-export const CHAT_CHANNEL = 'com.minhamesa.chat/channel-v1';
+export const CHAT_CHANNEL = 'io.github.kevinaraujo22.ordem2ext.chat/channel-v1';
 export const SHEET_MODAL_ID = `${ID}/sheet`;
 
 export function clamp(n, min, max) {

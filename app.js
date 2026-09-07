@@ -9,7 +9,7 @@ const closeChatModal = document.querySelector('#closeChatModal');
 const versionEl = document.querySelector('#version');
 const params = new URLSearchParams(location.search);
 const openedFromChat = params.get('from') === 'chat';
-const parentModalId = params.get('modalId') || 'com.minhamesa.chat/open-fichas';
+const parentModalId = params.get('modalId') || 'io.github.kevinaraujo22.ordem2ext.chat/open-fichas';
 const state = { role:'PLAYER', playerId:'', party:[], roomState:normalizeRuntimeState(null) };
 
 function escapeHtml(value=''){return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;')}
