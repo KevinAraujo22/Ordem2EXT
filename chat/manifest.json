@@ -1,0 +1,16 @@
+{
+  "name": "Chat da Mesa",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Chat da mesa com rolagens, histórico e integração com as Fichas.",
+  "author": "Minha Mesa",
+  "icon": "https://kevinaraujo22.github.io/Ordem2EXT/chat/assets/ui/chat-icon.png",
+  "action": {
+    "title": "Chat da Mesa",
+    "icon": "https://kevinaraujo22.github.io/Ordem2EXT/chat/assets/ui/chat-icon.png",
+    "popover": "https://kevinaraujo22.github.io/Ordem2EXT/chat/launcher.html",
+    "height": 48,
+    "width": 64
+  },
+  "background_url": "https://kevinaraujo22.github.io/Ordem2EXT/chat/background.html"
+}
