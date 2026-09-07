@@ -4,13 +4,13 @@
   "manifest_version": 1,
   "description": "Fichas de personagem da minha mesa para o Owlbear Rodeo.",
   "author": "Minha Mesa",
-  "icon": "./assets/ui/fichas-icon.png",
+  "icon": "https://kevinaraujo22.github.io/Ordem2EXT/assets/ui/fichas-icon.png",
   "action": {
     "title": "Fichas da Mesa",
-    "icon": "./assets/ui/fichas-icon.png",
-    "popover": "./index.html",
+    "icon": "https://kevinaraujo22.github.io/Ordem2EXT/assets/ui/fichas-icon.png",
+    "popover": "https://kevinaraujo22.github.io/Ordem2EXT/index.html",
     "height": 800,
     "width": 520
   },
-  "background_url": "./background.html"
+  "background_url": "https://kevinaraujo22.github.io/Ordem2EXT/background.html"
 }
