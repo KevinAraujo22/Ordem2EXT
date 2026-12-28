@@ -1,4 +1,4 @@
-import { CHARACTERS, defaultRuntimeState } from './characters.js?v=1.4.0';
+import { CHARACTERS, defaultRuntimeState } from './characters.js?v=1.5.0';
 
 // ---------------------------------------------------------------------------
 // IDENTIDADE DA EXTENSAO (namespace unico desta mesa: github.com/KevinAraujo22).
@@ -17,6 +17,7 @@ export const SHEET_MODAL_ID = `${ID}/sheet`;
 export const MAX_ANALYSIS = 4;
 export const MAX_ARMOR = 10;
 export const MAX_RELATION = 3;
+export const RITUAL_LIMITS = { count: 15, name: 60, text: 1000 };
 export const ITEM_LIMITS = { count: 20, name: 60, text: 500, qty: 999 };
 
 export function clamp(n, min, max) {
@@ -45,6 +46,13 @@ export function equipmentList(character, runtime) {
     const base = character.equipment?.find(i => i.id === x.ref);
     return base ? [{ ...base, qty: x.qty ?? null }] : [];
   });
+}
+
+function storedRitual(x) {
+  const id = String(x?.id || '');
+  const name = String(x?.name || '').trim().slice(0, RITUAL_LIMITS.name);
+  const text = String(x?.text || '').trim().slice(0, RITUAL_LIMITS.text);
+  return id && name ? { id, name, text } : null;
 }
 
 function normalizePendingDie(x) {
@@ -83,6 +91,7 @@ export function normalizeRuntimeState(raw) {
       const level = clamp(Math.trunc(incoming.relations?.[other] ?? 0), 0, MAX_RELATION);
       if (other !== id && level) (target.relations ||= {})[other] = level;
     }
+    if (Array.isArray(incoming.rituals)) target.rituals = incoming.rituals.slice(0, RITUAL_LIMITS.count).map(storedRitual).filter(Boolean);
     if (Array.isArray(incoming.equipment)) target.equipment = incoming.equipment.slice(0, ITEM_LIMITS.count).map(x => storedItem(character, x)).filter(Boolean);
     target.pendingDice = Array.isArray(incoming.pendingDice)
       ? incoming.pendingDice.slice(-4).map(normalizePendingDie)
@@ -226,6 +235,19 @@ export function applyOperation(stateInput, operation, sender) {
       runtime.relations = { ...runtime.relations, [other]: clamp(Math.trunc(operation.value), 0, MAX_RELATION) };
       break;
     }
+    case 'ritual-save': {
+      const ritual = storedRitual(operation.ritual);
+      if (!ritual) throw new Error('O ritual precisa de um nome.');
+      const rituals = [...(runtime.rituals || [])];
+      const index = rituals.findIndex(r => r.id === ritual.id);
+      if (index < 0 && rituals.length >= RITUAL_LIMITS.count) throw new Error(`Limite de ${RITUAL_LIMITS.count} rituais.`);
+      if (index < 0) rituals.push(ritual); else rituals[index] = ritual;
+      runtime.rituals = rituals;
+      break;
+    }
+    case 'ritual-remove':
+      runtime.rituals = (runtime.rituals || []).filter(r => r.id !== operation.ritualId);
+      break;
     case 'item-save': {
       const items = equipmentList(character, runtime);
       const item = storedItem(character, operation.item);

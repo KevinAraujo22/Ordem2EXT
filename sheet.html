@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#050505" />
   <title>Ficha</title>
   <link rel="icon" href="./assets/ui/fichas-icon.png" />
-  <link rel="stylesheet" href="./fonts.css?v=1.4.0" />
-  <link rel="stylesheet" href="./sheet.css?v=1.4.0" />
-  <link rel="stylesheet" href="./roll-card.css?v=1.4.0" />
+  <link rel="stylesheet" href="./fonts.css?v=1.5.0" />
+  <link rel="stylesheet" href="./sheet.css?v=1.5.0" />
+  <link rel="stylesheet" href="./roll-card.css?v=1.5.0" />
 </head>
 <body>
   <div id="preloader" class="preloader" aria-hidden="true">
@@ -73,10 +73,20 @@
         </section>
         <nav class="tabs" role="tablist">
           <button type="button" role="tab" data-tab="abilities" aria-selected="true">HABILIDADES</button>
+          <button type="button" role="tab" data-tab="rituals" aria-selected="false">RITUAIS</button>
           <button type="button" role="tab" data-tab="equipment" aria-selected="false">EQUIPAMENTOS</button>
           <button type="button" role="tab" data-tab="relations" aria-selected="false">RELAÇÕES</button>
         </nav>
         <section id="abilities" class="abilities"></section>
+        <section id="rituals" class="rituals hidden">
+          <div id="ritualList" class="abilities"></div>
+          <button type="button" id="ritualNew" class="item-new">+ ADICIONAR RITUAL</button>
+          <form id="ritualForm" class="item-form hidden">
+            <label>NOME<input name="name" maxlength="60" required autocomplete="off" /></label>
+            <label>DESCRIÇÃO<textarea name="text" maxlength="1000" rows="7"></textarea></label>
+            <div class="item-buttons"><button type="submit">SALVAR</button><button type="button" id="ritualCancel">CANCELAR</button></div>
+          </form>
+        </section>
         <section id="relations" class="relations hidden">
           <details class="relation-help">
             <summary>COMO FUNCIONA A RELAÇÃO</summary>
@@ -121,6 +131,6 @@
     <div id="rollResult" class="roll-result hidden" role="status" aria-live="polite"></div>
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script type="module" src="./sheet.js?v=1.4.0"></script>
+  <script type="module" src="./sheet.js?v=1.5.0"></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.4.0';
-import {rollOp2Test,rollSimple} from './roll.js?v=1.4.0';
-import {renderResultCard} from './roll-card.js?v=1.4.0';
-import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.4.0';
-import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.4.0';
-import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.4.0';
+import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.5.0';
+import {rollOp2Test,rollSimple} from './roll.js?v=1.5.0';
+import {renderResultCard} from './roll-card.js?v=1.5.0';
+import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.5.0';
+import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.5.0';
+import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.5.0';
 
 const $=s=>document.querySelector(s);
 // Onde a extensao de Fichas esta hospedada (Pages deste repo, raiz).

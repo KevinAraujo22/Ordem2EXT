@@ -1,15 +1,15 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.4.0';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.4.0';
-import { rollOp2Test, reviseResult } from './roll.js?v=1.4.0';
-import { renderResultCard } from './roll-card.js?v=1.4.0';
+import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.5.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.5.0';
+import { rollOp2Test, reviseResult } from './roll.js?v=1.5.0';
+import { renderResultCard } from './roll-card.js?v=1.5.0';
 
 const params = new URLSearchParams(location.search);
 const characterId = params.get('id') || 'alan';
 const character = CHARACTERS[characterId];
 const openedFromChat = params.get('from') === 'chat';
 const desktopPortraitQuery = matchMedia('(min-width: 1121px)');
-const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve(), lastRoll:null, editingItem:null, closedItems:new Set() };
+const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve(), lastRoll:null, editingItem:null, editingRitual:null, closedItems:new Set() };
 const $ = s => document.querySelector(s);
 const attrLabel = key => key==='fisico'?'Físico':key==='mente'?'Mente':'Emoção';
 
@@ -258,7 +258,31 @@ function renderRelations(){
   $('#relationCards').querySelectorAll('[data-relation]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.relation,n=Number(btn.dataset.level),current=runtime().relations?.[id]||0;safeMutation({type:'relation-set',targetId:id,value:current===n?n-1:n})}));
 }
 
-function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderEquipment();renderRelations();renderPending();renderRoll()}
+// Mesmo visual das habilidades; o formulario fica fora da lista para nao perder o que foi digitado.
+function renderRituals(){
+  const rituals=runtime().rituals||[];
+  $('#ritualList').innerHTML=rituals.map(r=>{const id=escapeHtml(r.id);return `<article class="ability-card"><div class="ability-title"><h2>${escapeHtml(r.name)}</h2></div><p>${formatAbilityText(r)}</p><div class="item-buttons"><button type="button" data-ritual-edit="${id}">EDITAR</button><button type="button" data-ritual-remove="${id}">REMOVER</button></div></article>`}).join('')||'<p class="ability-hint">Nenhum ritual ainda.</p>';
+  $('#ritualList').querySelectorAll('[data-ritual-edit]').forEach(btn=>btn.addEventListener('click',()=>openRitualForm(rituals.find(r=>r.id===btn.dataset.ritualEdit))));
+  $('#ritualList').querySelectorAll('[data-ritual-remove]').forEach(btn=>btn.addEventListener('click',()=>{const ritual=rituals.find(r=>r.id===btn.dataset.ritualRemove);if(confirm(`Remover "${ritual.name}"?`))safeMutation({type:'ritual-remove',ritualId:ritual.id})}));
+}
+function openRitualForm(ritual=null){
+  const form=$('#ritualForm');state.editingRitual=ritual?.id||null;
+  form.elements.name.value=ritual?.name||'';form.elements.text.value=ritual?.text||'';
+  form.classList.remove('hidden');$('#ritualNew').classList.add('hidden');form.elements.name.focus();
+}
+function closeRitualForm(){state.editingRitual=null;$('#ritualForm').classList.add('hidden');$('#ritualNew').classList.remove('hidden')}
+function setupRituals(){
+  $('#ritualNew').addEventListener('click',()=>openRitualForm());
+  $('#ritualCancel').addEventListener('click',closeRitualForm);
+  $('#ritualForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const f=event.target.elements;
+    const ritual={id:state.editingRitual||`ritual-${Date.now().toString(36)}`,name:f.name.value,text:f.text.value};
+    if(await safeMutation({type:'ritual-save',ritual})){closeRitualForm();toast('RITUAL SALVO.')}
+  });
+}
+
+function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderRituals();renderEquipment();renderRelations();renderPending();renderRoll()}
 function render(){if(!character){$('#unauthorized').textContent='Personagem inexistente.';$('#unauthorized').classList.remove('hidden');return}renderStatic();const auth=!OBR.isAvailable||isAuthorized(state.roomState,characterId,state.playerId,state.role);$('#unauthorized').classList.toggle('hidden',auth);$('#sheetBody').classList.toggle('hidden',!auth);if(auth)renderDynamic()}
 
 async function handleAbility(action){
@@ -391,6 +415,7 @@ async function setup(){
   desktopPortraitQuery.addEventListener?.('change',syncPortraitAsset);
   $('#close').addEventListener('click',closeSheet);
   setupEquipment();
+  setupRituals();
   document.querySelectorAll('[data-res]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'adjust-resource',resource:btn.dataset.res,delta:Number(btn.dataset.delta)})));
   renderStatic();setPreloadProgress(18);
   await Promise.all([document.fonts?.ready||Promise.resolve(),preloadCharacterAssets()]);setPreloadProgress(72);

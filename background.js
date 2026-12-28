@@ -1,5 +1,5 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, normalizeRuntimeState, applyOperation, validateStateSize } from './core.js?v=1.4.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, normalizeRuntimeState, applyOperation, validateStateSize } from './core.js?v=1.5.0';
 
 let role='PLAYER', playerId='', connectionId='';
 let mutationQueue=Promise.resolve();
