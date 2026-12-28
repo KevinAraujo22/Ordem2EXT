@@ -1,8 +1,8 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js';
-import { rollOp2Test, reviseResult } from './roll.js';
-import { renderResultCard } from './roll-card.js';
+import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.4.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.4.0';
+import { rollOp2Test, reviseResult } from './roll.js?v=1.4.0';
+import { renderResultCard } from './roll-card.js?v=1.4.0';
 
 const params = new URLSearchParams(location.search);
 const characterId = params.get('id') || 'alan';
@@ -241,15 +241,21 @@ function setupEquipment(){
   });
 }
 
+const RELATION_GRADES=[null,
+  {name:'Afinidade',effect:'+1d6 · 2d4 PD'},
+  {name:'Vínculo',effect:'+1d8 · 2d4 PD'},
+  {name:'Devoção',effect:'+1d12 · 2d6 PD · ação extra'}];
+// quem aplica a mudanca de um jogador e o navegador do mestre: se ele nao conhece a operacao, esta desatualizado
+function mutationError(message){return message==='Operação desconhecida.'?'O mestre está com uma versão antiga. Peça para recarregar o Owlbear (Ctrl+F5).':message}
 function renderRelations(){
   const rt=runtime();
-  $('#relations').innerHTML=Object.values(CHARACTERS).filter(c=>c.id!==characterId).map(c=>{
+  $('#relationCards').innerHTML=Object.values(CHARACTERS).filter(c=>c.id!==characterId).map(c=>{
     const level=rt.relations?.[c.id]||0;
     const dots=Array.from({length:MAX_RELATION},(_,i)=>i+1).map(n=>`<button type="button" class="relation-dot ${level>=n?'on':''}" data-relation="${c.id}" data-level="${n}" aria-pressed="${level>=n}" aria-label="Relação ${n} com ${escapeHtml(c.name)}"></button>`).join('');
-    return `<article class="relation-card"><img src="${c.token}" alt="" /><h3>${escapeHtml(c.name)}</h3><span>Relação</span><div class="relation-dots">${dots}</div></article>`;
+    return `<article class="relation-card"><img src="${c.token}" alt="" /><h3>${escapeHtml(c.name)}</h3><span>${level?RELATION_GRADES[level].name:'Sem relação'}</span><div class="relation-dots">${dots}</div>${level?`<small>${RELATION_GRADES[level].effect}</small>`:''}</article>`;
   }).join('');
   // clicar no ultimo circulo marcado desmarca ele
-  $('#relations').querySelectorAll('[data-relation]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.relation,n=Number(btn.dataset.level),current=runtime().relations?.[id]||0;safeMutation({type:'relation-set',targetId:id,value:current===n?n-1:n})}));
+  $('#relationCards').querySelectorAll('[data-relation]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.relation,n=Number(btn.dataset.level),current=runtime().relations?.[id]||0;safeMutation({type:'relation-set',targetId:id,value:current===n?n-1:n})}));
 }
 
 function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderEquipment();renderRelations();renderPending();renderRoll()}
@@ -399,10 +405,10 @@ async function setup(){
     if(d.type!=='mutation-result')return;
     const pending=state.pendingMutations.get(d.requestId);
     if(d.ok&&d.state){state.roomState=normalizeRuntimeState(d.state);renderDynamic()}
-    if(!pending){if(!d.ok&&d.error)toast(d.error);return}
+    if(!pending){if(!d.ok&&d.error)toast(mutationError(d.error));return}
     clearTimeout(pending.timer);state.pendingMutations.delete(d.requestId);
     if(d.ok)pending.resolve(state.roomState);
-    else{const error=new Error(d.error||'Não foi possível atualizar a ficha.');toast(error.message);pending.reject(error)}
+    else{const error=new Error(mutationError(d.error)||'Não foi possível atualizar a ficha.');toast(error.message);pending.reject(error)}
   });
 }
 setup().catch(e=>{console.error(e);toast(e.message||String(e));dismissPreloader()});

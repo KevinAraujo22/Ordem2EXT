@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#050505" />
   <title>Ficha</title>
   <link rel="icon" href="./assets/ui/fichas-icon.png" />
-  <link rel="stylesheet" href="./fonts.css?v=1.3.0" />
-  <link rel="stylesheet" href="./sheet.css?v=1.3.0" />
-  <link rel="stylesheet" href="./roll-card.css?v=1.3.0" />
+  <link rel="stylesheet" href="./fonts.css?v=1.4.0" />
+  <link rel="stylesheet" href="./sheet.css?v=1.4.0" />
+  <link rel="stylesheet" href="./roll-card.css?v=1.4.0" />
 </head>
 <body>
   <div id="preloader" class="preloader" aria-hidden="true">
@@ -77,7 +77,27 @@
           <button type="button" role="tab" data-tab="relations" aria-selected="false">RELAÇÕES</button>
         </nav>
         <section id="abilities" class="abilities"></section>
-        <section id="relations" class="relations hidden"></section>
+        <section id="relations" class="relations hidden">
+          <details class="relation-help">
+            <summary>COMO FUNCIONA A RELAÇÃO</summary>
+            <p><strong>Invocar Relação:</strong> apenas uma vez por pessoa em cada missão. Escolha um dos efeitos:</p>
+            <ul>
+              <li><b>Teste</b> diretamente relacionado à pessoa: você recebe o dado da relação.</li>
+              <li><b>Ajudar:</b> a pessoa recebe o dado no teste dela, além do aumento de passo.</li>
+              <li><b>Motivar</b> (gasta uma ação): a pessoa recupera PD.</li>
+              <li><b>Só no grau 3:</b> se a pessoa estiver em perigo, faça uma ação extra no seu turno para ajudá-la.</li>
+            </ul>
+            <table>
+              <thead><tr><th>Grau</th><th>Dado</th><th>PD</th></tr></thead>
+              <tbody>
+                <tr><td><b>1 · Afinidade</b><small>Um laço tênue, mas real: alguém que ilumina sua rotina.</small></td><td>+1d6</td><td>2d4</td></tr>
+                <tr><td><b>2 · Vínculo</b><small>União profunda, construída com o tempo: um abrigo emocional.</small></td><td>+1d8</td><td>2d4</td></tr>
+                <tr><td><b>3 · Devoção</b><small>Ligação absoluta: alguém por quem você iria até o inferno.</small></td><td>+1d12</td><td>2d6</td></tr>
+              </tbody>
+            </table>
+          </details>
+          <div id="relationCards" class="relation-cards"></div>
+        </section>
         <section id="equipment" class="equipment hidden">
           <div class="armor">
             <span>PONTOS DE ARMADURA</span>
@@ -101,6 +121,6 @@
     <div id="rollResult" class="roll-result hidden" role="status" aria-live="polite"></div>
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script type="module" src="./sheet.js"></script>
+  <script type="module" src="./sheet.js?v=1.4.0"></script>
 </body>
 </html>

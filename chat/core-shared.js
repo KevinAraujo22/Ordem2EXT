@@ -1,4 +1,4 @@
-import { CHARACTERS, defaultRuntimeState } from './characters.js';
+import { CHARACTERS, defaultRuntimeState } from './characters.js?v=1.4.0';
 
 // ---------------------------------------------------------------------------
 // IDENTIDADE DA EXTENSAO (namespace unico desta mesa: github.com/KevinAraujo22).
