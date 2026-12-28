@@ -60,9 +60,9 @@ function primePanelResources(){
     './panel-constants.js',
     './panel.js',
     './panel-controller.js',
-    './fonts.css?v=1.0.0',
-    './styles.css?v=1.0.0',
-    './roll-card.css?v=1.0.0',
+    './fonts.css?v=1.1.0',
+    './styles.css?v=1.1.0',
+    './roll-card.css?v=1.1.0',
     './app.js',
     './characters.js',
     './chat-core.js',
@@ -91,7 +91,7 @@ function sanitizeTestResult(raw={}){
   if(selectedIndexes.length!==maxSum)selectedIndexes=[...dice].sort((a,b)=>b.value-a.value||a.index-b.index).slice(0,maxSum).map(d=>d.index).sort((a,b)=>a-b);
   const bonus=Math.trunc(clampNumber(raw.bonus,-999,999,0));const diceTotal=dice.filter(d=>selectedIndexes.includes(d.index)).reduce((sum,d)=>sum+d.value,0);const total=diceTotal+bonus;const values=dice.map(d=>d.value);
   const classification=classifyOp2Result(values,total,raw.dt);
-  return {label:String(raw.label||'Teste').slice(0,110),dice,selectedIndexes,diceTotal,bonus,total,dt:classification.dt,success:classification.success,criticalSuccess:classification.criticalSuccess,criticalFailure:classification.criticalFailure,createdAt:Number(raw.createdAt||Date.now())};
+  return {label:String(raw.label||'Teste').slice(0,110),dice,selectedIndexes,diceTotal,bonus,total,dt:classification.dt,success:classification.success,criticalSuccess:classification.criticalSuccess,criticalFailure:classification.criticalFailure,ra:values.length?Math.max(...values):0,heal:Math.trunc(clampNumber(raw.heal,0,999,0)),notes:Array.isArray(raw.notes)?raw.notes.slice(-4).map(n=>String(n).slice(0,60)):[],createdAt:Number(raw.createdAt||Date.now())};
 }
 function cleanEntry(raw,sender,character){const type=raw?.type==='test'||raw?.type==='simple-roll'?'roll':'message';const base={id:String(raw?.id||makeId()),createdAt:Number(raw?.createdAt||Date.now()),authorId:sender.id,authorName:character?.name||(sender.role==='GM'?'Mestre':sender.name||'Jogador'),characterId:character?.id||null,accent:character?.accent||(sender.role==='GM'?'#7757c8':sender.color||'#c8c1b5')};if(type==='message')return{...base,type:'message',text:String(raw?.text||'').slice(0,MAX_MESSAGE_LENGTH)};if(raw?.type==='simple-roll')return{...base,type:'simple-roll',roll:sanitizeSimpleRoll(raw.roll||{})};return{...base,type:'test',result:sanitizeTestResult(raw?.result||{})}}
 async function sceneReady(){try{return await OBR.scene.isReady()}catch{return false}}

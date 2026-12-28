@@ -50,6 +50,8 @@ export function renderResultCard({result={},authorName='Jogador',accent='#c6442b
   const counted=selectedDiceIndexes(result,dice);
   const notes=[];
   if(Number(result.bonus))notes.push(`BÔNUS ${Number(result.bonus)>0?'+':''}${Number(result.bonus)}`);
+  if(result.heal)notes.push(`CURA ${Number(result.heal)} PV`);
+  if(Array.isArray(result.notes))notes.push(...result.notes.map(escapeHtml));
   const diceHtml=dice.map((d,arrayIndex)=>{
     const countedClass=counted.has(arrayIndex)?' is-counted':'';
     return `<div class="result-die${countedClass}"><span class="result-die-source">${escapeHtml(d.source||`d${d.sides}`)}</span><div class="result-die-value">${dieImg(d.sides)}<strong>${Number(d.value)||0}</strong></div></div>`;

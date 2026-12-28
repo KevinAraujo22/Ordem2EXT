@@ -71,6 +71,19 @@ export function rollOp2Test({ dice = [], dt = null, bonus = 0, label = 'Teste', 
   };
 }
 
+// Recalcula um teste depois de mudar um dado (analise, rolar de novo) ou somar bonus.
+export function reviseResult(result, { index = null, value = null, addBonus = 0, note = '' } = {}) {
+  const dice = result.dice.map(d => d.index === index ? { ...d, value: Math.max(1, Math.min(d.sides, value)) } : d);
+  const selectedIndexes = [...dice].sort((a,b) => b.value - a.value || a.index - b.index).slice(0,3).map(d => d.index).sort((a,b) => a-b);
+  const bonus = result.bonus + addBonus;
+  const diceTotal = dice.filter(d => selectedIndexes.includes(d.index)).reduce((sum,d) => sum + d.value, 0);
+  const total = diceTotal + bonus;
+  const values = dice.map(d => d.value);
+  const classification = classifyOp2Result(values, total, result.dt);
+  return { ...result, ...classification, dice, selectedIndexes, diceTotal, bonus, total,
+    ra: Math.max(...values), rb: Math.min(...values), notes: note ? [...(result.notes || []), note].slice(-4) : (result.notes || []) };
+}
+
 export function rollSimple({ sides = 20, count = 1, bonus = 0, keep = 0, label = 'Rolagem livre' } = {}) {
   sides = Math.max(2, Math.trunc(Number(sides) || 20));
   count = Math.max(1, Math.min(20, Math.trunc(Number(count) || 1)));

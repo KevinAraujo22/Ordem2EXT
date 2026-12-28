@@ -1172,3 +1172,13 @@ body:not([data-profile="executor"]) .resource-actions button[data-delta="-1"]:fo
   .roll-skill { font-size: 10px; }
   .ability-actions button { font-size: 10.5px; }
 }
+
+.analysis-count { align-self: center; font-size: 11px; font-weight: 700; }
+.ability-hint { margin: 6px 0 0; font-size: 11px; opacity: .7; }
+.roll-result { max-height: calc(100vh - 32px); overflow-y: auto; }
+.roll-tools { display: grid; gap: 6px; margin-top: 6px; padding: 10px; background: #0b0b0b; border: 1px solid #333; color: #eee; font-size: 12px; }
+.roll-tool-head { font-weight: 700; }
+.roll-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.roll-tool-row span { margin-right: auto; }
+.roll-tool-row button { padding: 5px 9px; background: #1b1b1b; border: 1px solid var(--accent); color: #fff; font: inherit; cursor: pointer; }
+.roll-tool-row button:disabled { opacity: .35; cursor: default; }

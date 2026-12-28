@@ -1,7 +1,7 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
 import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, normalizeRuntimeState, isAuthorized, makeBonusDie, applyOperation, validateStateSize } from './core.js';
-import { rollOp2Test } from './roll.js';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, normalizeRuntimeState, isAuthorized, applyOperation, validateStateSize } from './core.js';
+import { rollOp2Test, reviseResult } from './roll.js';
 import { renderResultCard } from './roll-card.js';
 
 const params = new URLSearchParams(location.search);
@@ -9,7 +9,7 @@ const characterId = params.get('id') || 'alan';
 const character = CHARACTERS[characterId];
 const openedFromChat = params.get('from') === 'chat';
 const desktopPortraitQuery = matchMedia('(min-width: 1121px)');
-const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve() };
+const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve(), lastRoll:null };
 const $ = s => document.querySelector(s);
 const attrLabel = key => key==='fisico'?'Físico':key==='mente'?'Mente':'Emoção';
 
@@ -46,7 +46,7 @@ function requestMutationFromGM(operation){
 
 function sendMutation(operation){
   const execute=async()=>{
-    if(!OBR.isAvailable){state.roomState=localApply(operation);renderDynamic();return state.roomState}
+    if(!OBR.isAvailable){state.roomState=applyOperation(state.roomState,{...operation,characterId},{playerId:state.playerId,role:'GM'});renderDynamic();return state.roomState}
     // Serialize mutations so rapid clicks cannot overwrite resource updates from the same stale state.
     if(state.role==='GM')return writeDirect(operation);
     return requestMutationFromGM(operation);
@@ -57,27 +57,6 @@ function sendMutation(operation){
 }
 
 function safeMutation(operation){return sendMutation(operation).catch(error=>{toast(error?.message||String(error));return null})}
-
-function localApply(op){
-  const next=structuredClone(state.roomState),rt=next.characters[characterId];
-  if(op.type==='adjust-resource')rt[op.resource]=Math.max(0,Math.min(op.resource==='pv'?character.maxPV:character.maxPD,rt[op.resource]+Number(op.delta||0)));
-  const impMax=character.maxImpulse||3;
-  if(op.type==='impulse-set')rt.impulse=Math.max(0,Math.min(impMax,Number(op.value)||0));
-  if(op.type==='impulse-adjust')rt.impulse=Math.max(0,Math.min(impMax,rt.impulse+Number(op.delta||0)));
-  if(op.type==='impulse-spend-one'&&rt.impulse>0){rt.impulse--;rt.pendingDice.push(makeBonusDie('Ímpeto','any',{effectKey:`impulse-${Date.now()}`}))}
-  if(op.type==='impulse-spend-die'){const c=Math.max(1,Number(op.cost)||1);if(rt.impulse>=c){rt.impulse-=c;rt.pendingDice.push(makeBonusDie('Ímpeto','any',{effectKey:`impulse-${Date.now()}`,sides:Number(op.sides)||4}))}}
-  if(op.type==='impulse-spend-action'){const c=Math.max(1,Number(op.cost)||5);if(rt.impulse>=c)rt.impulse-=c;}
-  if(op.type==='impulse-spend-three'&&rt.impulse>=3){rt.impulse-=3;rt.stepMods[op.attribute]=Math.min(4,(rt.stepMods[op.attribute]||0)+1)}
-  if(op.type==='ability-focus'){const cost=op.cost??2;if(rt.pd>=cost){const key=`focus:${op.scope}`;if(!rt.pendingDice.some(d=>d.effectKey===key)){rt.pd-=cost;rt.pendingDice.push(makeBonusDie(op.source,op.scope,{effectKey:key,sides:op.sides||4}))}}}
-  if(op.type==='ability-evaluation'&&rt.pd>=2&&rt.evaluationDice===0&&!rt.pendingDice.some(d=>d.source==='Avaliação')){rt.pd-=2;rt.evaluationDice=2}
-  if(op.type==='evaluation-use'&&rt.evaluationDice>=Number(op.count||1)){const count=Number(op.count||1);rt.evaluationDice-=count;for(let i=0;i<count;i++)rt.pendingDice.push(makeBonusDie('Avaliação','any',{effectKey:`evaluation-${Date.now()}-${i}`}))}
-  if(op.type==='ability-readiness'&&rt.pd>=3&&!rt.readiness){rt.pd-=3;rt.readiness=true}
-  if(op.type==='readiness-set')rt.readiness=Boolean(op.value);
-  if(op.type==='consume-pending'){const ids=new Set(op.ids||[]);rt.pendingDice=rt.pendingDice.filter(d=>!ids.has(d.id))}
-  if(op.type==='resolve-roll'){const ids=new Set(op.consumedIds||[]);rt.pendingDice=rt.pendingDice.filter(d=>!ids.has(d.id));if(character.profile==='Executor'&&op.failed===true)rt.impulse=Math.min(impMax,rt.impulse+1)}
-  if(op.type==='step-reset')rt.stepMods={fisico:0,mente:0,emocao:0};
-  return normalizeRuntimeState(next);
-}
 
 function syncPortraitAsset(){const stage=$('.portrait-stage');if(!stage||!character)return;let img=$('#portrait');if(desktopPortraitQuery.matches){if(!img){img=document.createElement('img');img.id='portrait';stage.appendChild(img)}if(img.getAttribute('src')!==character.portrait)img.src=character.portrait;img.alt=character.name}else if(img){img.remove()}}
 function renderStatic(){
@@ -100,6 +79,8 @@ function renderAttributes(){
 function skillEntries(key){const v=character.skills[key];return Array.isArray(v)?v:[v];}
 function skillRowLabel(key,entry){const base=SKILL_LABELS[key]||key;return entry.specialization?`${base} (${entry.specialization})`:base;}
 
+function skillDie(key,entry){const step=character.abilities.reduce((n,a)=>n+(a.skillStep?.[key]||0),0);return stepDie(entry.die,step)}
+
 function renderSkills(){
   const rt=runtime();
   $('#skills').innerHTML=SKILL_ORDER.flatMap(key=>skillEntries(key).map((skill,idx)=>{
@@ -107,7 +88,7 @@ function renderSkills(){
     const label=skillRowLabel(key,skill);
     return `<div class="skill-row">
       <span class="skill-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-      <span class="die-icon-wrap">${mechanicDieImg(skill.die)}</span>
+      <span class="die-icon-wrap">${mechanicDieImg(skillDie(key,skill))}</span>
       <span class="plus">+</span>
       <span class="die-icon-wrap">${mechanicDieImg(attrSides)}</span>
       <span class="attr-name">${attrLabel(attr)}</span>
@@ -121,7 +102,7 @@ function pips(value,max){return Array.from({length:max},(_,i)=>`<span class="pip
 function renderResources(){const rt=runtime();$('#pvValue').textContent=rt.pv;$('#pvMax').textContent=character.maxPV;$('#pdValue').textContent=rt.pd;$('#pdMax').textContent=character.maxPD;$('#pvPips').innerHTML=pips(rt.pv,character.maxPV);$('#pdPips').innerHTML=pips(rt.pd,character.maxPD)}
 
 function bolts(count){return `<span class="bolt-stack" aria-label="${count} espaço${count>1?'s':''} de ímpeto">${Array.from({length:count},()=>'<i class="bolt-icon"></i>').join('')}</span>`}
-function abilityCost(ability){if(ability?.cost!=null)return`${ability.cost} PD`;if(['foco-mental','foco-emocional','avaliacao'].includes(ability.id))return'2 PD';if(ability.id==='prontidao')return'3 PD';return''}
+function abilityCost(ability){const cost=ability.boost?.cost??ability.reroll?.cost??ability.check?.cost;return cost?`${cost} PD`:''}
 function formatAbilityText(ability){
   const text=ability?.text||'';
   const highlightTerms=[...(ability?.highlights||[])].sort((a,b)=>b.length-a.length);
@@ -155,14 +136,6 @@ function formatAbilityText(ability){
 }
 
 function benefitButton(label,attrs=''){return `<button ${attrs}>${label}</button>`}
-function evaluationControls(rt){
-  const prepared=rt.pendingDice.filter(d=>d.source==='Avaliação').length;
-  const slots=[];
-  for(let i=0;i<prepared;i++)slots.push(`<button class="evaluation-die prepared" disabled aria-label="Dado de Avaliação preparado">${inlineMechanicDie(4)}<span>PREPARADO</span></button>`);
-  for(let i=0;i<rt.evaluationDice;i++)slots.push(`<button class="evaluation-die" data-eval-use="1" aria-label="Preparar um d4 de Avaliação">${inlineMechanicDie(4)}<span>PREPARAR</span></button>`);
-  while(slots.length<2)slots.push(`<span class="evaluation-die spent" aria-label="Dado de Avaliação consumido">${inlineMechanicDie(4)}<span>USADO</span></span>`);
-  return slots.join('');
-}
 // Tiers padrão de gasto de Ímpeto (regras base). Um personagem pode sobrescrever
 // via ability.spendTiers em characters.js. kind: 'die' (+dado), 'step' (+1 passo
 // num atributo, sempre 3 espaços), 'action' (ação extra, só desconta Ímpeto).
@@ -171,19 +144,21 @@ function stepAttrWord(a){return a==='fisico'?'FÍSICO':a==='mente'?'MENTE':'EMO�
 
 function abilityActions(ability){
   const rt=runtime();
-  if(ability.id==='foco-mental'){
-    const active=rt.pendingDice.some(d=>d.effectKey==='focus:mente'||(d.source==='Foco Mental'&&d.scope==='mente'));
-    return `<div class="ability-actions">${benefitButton(`+${inlineMechanicDie(ability.sides||4)} NO PRÓXIMO TESTE MENTAL`,active?'disabled aria-disabled="true"':'data-action="focus-mental"')}</div>`;
+  const id=escapeHtml(ability.id);
+  if(ability.boost){
+    const active=rt.pendingDice.some(d=>d.effectKey===`boost:${ability.id}`);
+    const off=active||rt.pd<ability.boost.cost;
+    return `<div class="ability-actions">${benefitButton(`+${inlineMechanicDie(ability.boost.sides)} ${ability.boost.label}`,off?'disabled aria-disabled="true"':`data-boost="${id}"`)}</div>`;
   }
-  if(ability.id==='foco-emocional'){
-    const active=rt.pendingDice.some(d=>d.effectKey==='focus:emocao'||(d.source==='Foco Emocional'&&d.scope==='emocao'));
-    return `<div class="ability-actions">${benefitButton(`+${inlineMechanicDie(ability.sides||4)} NO PRÓXIMO TESTE EMOCIONAL`,active?'disabled aria-disabled="true"':'data-action="focus-emotional"')}</div>`;
+  if(ability.check) return `<div class="ability-actions"><button data-check="${id}" ${rt.pd<ability.check.cost?'disabled':''}>FAZER TESTE · DT ${ability.check.dt}</button></div>`;
+  if(ability.reroll){
+    if(!ability.reroll.oncePerRound)return '<p class="ability-hint">Use os botões no resultado da rolagem.</p>';
+    if(rt.readiness)return `<div class="ability-actions"><button class="danger-action" data-action="round-reset">USADA · NOVA RODADA</button></div>`;
+    return `<div class="ability-actions"><button data-ally="${id}" ${rt.pd<ability.reroll.cost?'disabled':''}>USAR NO TESTE DE UM ALIADO</button></div><p class="ability-hint">No seu teste, use os botões no resultado.</p>`;
   }
-  if(ability.id==='avaliacao'){
-    const prepared=rt.pendingDice.filter(d=>d.source==='Avaliação').length;const active=rt.evaluationDice>0||prepared>0;
-    return `<div class="ability-actions evaluation-actions"><button data-action="evaluation" ${rt.pd<2||active?'disabled':''}>ATIVAR AVALIAÇÃO</button>${active?`<div class="evaluation-resource"><span>DADOS DE AVALIAÇÃO</span><div class="evaluation-dice">${evaluationControls(rt)}</div></div>`:''}</div>`;
+  if(ability.tracker==='analysis'){
+    return `<div class="ability-actions"><span class="analysis-count">MARCADORES ${rt.analysis}/${MAX_ANALYSIS}</span><button data-action="analysis-gain" ${rt.analysis>=MAX_ANALYSIS?'disabled':''}>GASTAR AÇÃO · +2</button></div>`;
   }
-  if(ability.id==='prontidao') return `<div class="ability-actions">${rt.readiness?'<button class="danger-action" data-action="readiness-clear">ENCERRAR PRONTIDÃO</button>':`<button data-action="readiness" ${rt.pd<3?'disabled':''}>ATIVAR RODADA ANTECIPADA</button>`}</div>`;
   if(ability.id==='impeto'){
     const max=character.maxImpulse||3;
     const tiers=(Array.isArray(ability.spendTiers)&&ability.spendTiers.length)?ability.spendTiers:DEFAULT_IMPULSE_TIERS;
@@ -192,9 +167,6 @@ function abilityActions(ability){
       const cost=Math.max(1,Number(t.cost)||1);
       if(t.kind==='step'){
         return ['fisico','mente','emocao'].map(a=>`<button class="impulse-cost" data-impulse-three="${a}" ${rt.impulse<3?'disabled':''}>${bolts(3)}<span><strong class="impulse-step-phrase">+ UM PASSO</strong> ${stepAttrWord(a)}</span></button>`).join('');
-      }
-      if(t.kind==='action'){
-        return `<button class="impulse-cost" data-impulse-action data-impulse-cost="${cost}" ${rt.impulse<cost?'disabled':''}>${bolts(cost)}<span>AÇÃO EXTRA NA RODADA</span></button>`;
       }
       const sides=Math.max(4,Number(t.sides)||4);
       return `<button class="impulse-cost" data-impulse-die="${sides}" data-impulse-cost="${cost}" ${rt.impulse<cost?'disabled':''}>${bolts(cost)}<span>+${inlineMechanicDie(sides)} NO TESTE</span></button>`;
@@ -211,75 +183,135 @@ function renderAbilities(){
   $('#abilities').querySelectorAll('[data-impulse]').forEach(btn=>btn.addEventListener('click',()=>{const n=Number(btn.dataset.impulse);const current=runtime().impulse;safeMutation({type:'impulse-set',value:current>=n?n-1:n})}));
   $('#abilities').querySelectorAll('[data-impulse-three]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'impulse-spend-three',attribute:btn.dataset.impulseThree})));
   $('#abilities').querySelectorAll('[data-impulse-die]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'impulse-spend-die',sides:Number(btn.dataset.impulseDie),cost:Number(btn.dataset.impulseCost)})));
-  $('#abilities').querySelectorAll('[data-impulse-action]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'impulse-spend-action',cost:Number(btn.dataset.impulseCost)}).then(ok=>{if(ok)toast('AÇÃO EXTRA LIBERADA · USE NESTA RODADA.')})));
-  $('#abilities').querySelectorAll('[data-eval-use]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'evaluation-use',count:1})));
+  $('#abilities').querySelectorAll('[data-boost]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'ability-boost',abilityId:btn.dataset.boost}).then(ok=>{if(ok)toast('BÔNUS PREPARADO.')})));
+  $('#abilities').querySelectorAll('[data-check]').forEach(btn=>btn.addEventListener('click',()=>runCheck(btn.dataset.check)));
+  $('#abilities').querySelectorAll('[data-ally]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'ability-reroll',abilityId:btn.dataset.ally}).then(ok=>{if(ok)toast('PD GASTOS · O ALIADO ROLA UM DADO DE NOVO.')})));
 }
 
-function repeatedDice(sides,count){return Array.from({length:count},()=>inlineMechanicDie(sides)).join('')}
 function pendingGroup(diceMarkup,label){return `<span class="pending-group"><span class="pending-dice">${diceMarkup}</span><span class="pending-label">${label}</span></span>`}
 function renderPending(){
   const rt=runtime(),chips=[];const seen=new Set();
   for(const d of rt.pendingDice){
-    if(d.source==='Avaliação')continue;
     const key=d.effectKey||`${d.source}:${d.scope}`;if(seen.has(key))continue;seen.add(key);
     chips.push(`<div class="pending-chip"><b>${escapeHtml(d.source).toUpperCase()}</b><span class="separator">·</span>${pendingGroup(`+${inlineMechanicDie(d.sides)}`,d.scope!=='any'?`NO PRÓXIMO TESTE ${attrLabel(d.scope).toUpperCase()}`:'NO PRÓXIMO TESTE')}</div>`)
   }
-  const evalPrepared=rt.pendingDice.filter(d=>d.source==='Avaliação').length;
-  if(rt.evaluationDice||evalPrepared){
-    const groups=[];
-    if(rt.evaluationDice)groups.push(pendingGroup(repeatedDice(4,rt.evaluationDice),(rt.evaluationDice>1?'DISPONÍVEIS':'DISPONÍVEL')));
-    if(evalPrepared)groups.push(pendingGroup(repeatedDice(4,evalPrepared),`PREPARADO${evalPrepared>1?'S':''}`));
-    chips.push(`<div class="pending-chip evaluation-pending"><b>AVALIAÇÃO ATIVA</b><span class="separator">·</span>${groups.join('<span class="separator secondary">·</span>')}</div>`)
-  }
-  if(rt.readiness)chips.push('<div class="pending-chip"><b>PRONTIDÃO ATIVA</b><span class="separator">·</span><span class="pending-label">RODADA ANTECIPADA</span></div>');
+  if(rt.analysis)chips.push(`<div class="pending-chip"><b>ANÁLISE</b><span class="separator">·</span><span class="pending-label">${rt.analysis} MARCADOR${rt.analysis>1?'ES':''}</span></div>`);
+  if(rt.readiness)chips.push('<div class="pending-chip"><b>PRONTIDÃO USADA</b><span class="separator">·</span><span class="pending-label">NESTA RODADA</span></div>');
   if(!chips.length)chips.push('<div class="pending-chip empty">SEM EFEITOS TEMPORÁRIOS</div>');
   const markup=chips.join('');
   $('#pending').innerHTML=markup;
   const mobile=$('#pendingMobile');if(mobile)mobile.innerHTML=markup;
 }
 
-function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderPending()}
+function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderPending();renderRoll()}
 function render(){if(!character){$('#unauthorized').textContent='Personagem inexistente.';$('#unauthorized').classList.remove('hidden');return}renderStatic();const auth=!OBR.isAvailable||isAuthorized(state.roomState,characterId,state.playerId,state.role);$('#unauthorized').classList.toggle('hidden',auth);$('#sheetBody').classList.toggle('hidden',!auth);if(auth)renderDynamic()}
 
 async function handleAbility(action){
-  const rt=runtime();
-  try{
-    if(action==='focus-mental'){const ab=character.abilities.find(a=>a.id==='foco-mental')||{};const cost=ab.cost??2;if(rt.pd<cost)throw new Error('PD insuficiente.');await sendMutation({type:'ability-focus',source:'Foco Mental',scope:'mente',cost,sides:ab.sides||4});toast('FOCO MENTAL PREPARADO.');}
-    if(action==='focus-emotional'){const ab=character.abilities.find(a=>a.id==='foco-emocional')||{};const cost=ab.cost??2;if(rt.pd<cost)throw new Error('PD insuficiente.');await sendMutation({type:'ability-focus',source:'Foco Emocional',scope:'emocao',cost,sides:ab.sides||4});toast('FOCO EMOCIONAL PREPARADO.');}
-    if(action==='evaluation'){if(rt.pd<2)throw new Error('PD insuficiente.');if(rt.evaluationDice>0||rt.pendingDice.some(d=>d.source==='Avaliação'))throw new Error('Avaliação já está ativa.');await sendMutation({type:'ability-evaluation'});toast('AVALIAÇÃO ATIVA · 2 DADOS DISPONÍVEIS.');}
-    if(action==='readiness'){if(rt.pd<3)throw new Error('PD insuficiente.');await sendMutation({type:'ability-readiness'});toast('PRONTIDÃO ATIVA.');}
-    if(action==='readiness-clear')await sendMutation({type:'readiness-set',value:false});
-    if(action==='step-reset')await sendMutation({type:'step-reset'});
-  }catch(e){toast(e.message||String(e))}
+  if(action==='analysis-gain'&&await safeMutation({type:'analysis-gain'}))toast('MARCADORES DE ANÁLISE RECEBIDOS.');
+  if(action==='round-reset')await safeMutation({type:'round-reset'});
+  if(action==='step-reset')await safeMutation({type:'step-reset'});
 }
 
-function showRoll(result){
-  const el=$('#rollResult');
+// ----- resultado da rolagem e o que ainda pode mexer nele -----
+function rollTools(){
+  const roll=state.lastRoll,rt=runtime(),result=roll.result,rows=[],extras=[];
+  const analysis=rt.analysis>0&&character.abilities.some(a=>a.tracker==='analysis');
+  const rerolls=character.abilities.filter(a=>a.reroll&&!roll.used.has(a.id)&&rt.pd>=a.reroll.cost&&!(a.reroll.oncePerRound&&rt.readiness));
+  for(const die of result.dice){
+    const buttons=[];
+    if(analysis)buttons.push(`<button data-nudge="-1" data-die="${die.index}" ${die.value<=1?'disabled':''}>−1</button><button data-nudge="1" data-die="${die.index}" ${die.value>=die.sides?'disabled':''}>+1</button>`);
+    for(const a of rerolls)if(!(a.reroll.notOne&&die.value===1))buttons.push(`<button data-reroll="${escapeHtml(a.id)}" data-die="${die.index}">↻ ${escapeHtml(a.name)} · ${a.reroll.cost} PD</button>`);
+    if(buttons.length)rows.push(`<div class="roll-tool-row"><span>${escapeHtml(die.source)} · <b>${die.value}</b></span>${buttons.join('')}</div>`);
+  }
+  for(const a of character.abilities){
+    if(a.testBonus&&!roll.used.has(a.id))extras.push(`<button data-testbonus="${escapeHtml(a.id)}">${escapeHtml(a.testBonus.label)}</button>`);
+  }
+  if(roll.check?.check.reward==='die'&&result.success&&!roll.used.has('reward'))extras.push(`<button data-reward>PEGAR +d${roll.check.check.sides} DE BÔNUS</button>`);
+  if(extras.length)rows.push(`<div class="roll-tool-row">${extras.join('')}</div>`);
+  if(analysis)rows.unshift(`<div class="roll-tool-head">MARCADORES DE ANÁLISE: ${rt.analysis}</div>`);
+  return rows.length?`<div class="roll-tools">${rows.join('')}</div>`:'';
+}
+
+function renderRoll(){
+  const el=$('#rollResult'),roll=state.lastRoll;
+  if(!roll)return;
   const action='<button class="delete" data-close-roll aria-label="Fechar resultado" title="Fechar">×</button>';
-  el.innerHTML=renderResultCard({result,authorName:character.name,accent:character.accent,createdAt:result.createdAt,actionHtml:action});
+  const tools=rollTools();
+  el.innerHTML=renderResultCard({result:roll.result,authorName:character.name,accent:character.accent,createdAt:roll.result.createdAt,actionHtml:action})+tools;
   el.classList.remove('hidden');
-  el.querySelector('[data-close-roll]').addEventListener('click',()=>el.classList.add('hidden'));
-  clearTimeout(state.rollTimer);state.rollTimer=setTimeout(()=>el.classList.add('hidden'),9000);
+  el.querySelector('[data-close-roll]').addEventListener('click',closeRoll);
+  el.querySelectorAll('[data-nudge]').forEach(btn=>btn.addEventListener('click',()=>nudgeDie(Number(btn.dataset.die),Number(btn.dataset.nudge))));
+  el.querySelectorAll('[data-reroll]').forEach(btn=>btn.addEventListener('click',()=>rerollDie(Number(btn.dataset.die),btn.dataset.reroll)));
+  el.querySelectorAll('[data-testbonus]').forEach(btn=>btn.addEventListener('click',()=>addTestBonus(btn.dataset.testbonus)));
+  el.querySelector('[data-reward]')?.addEventListener('click',takeReward);
+  // some sozinho so quando nao ha nada para decidir
+  clearTimeout(state.rollTimer);if(!tools)state.rollTimer=setTimeout(closeRoll,9000);
+}
+function closeRoll(){state.lastRoll=null;clearTimeout(state.rollTimer);$('#rollResult').classList.add('hidden')}
+
+function withHeal(result,check){
+  if(check?.check.reward!=='heal')return result;
+  const extra=character.abilities.reduce((n,a)=>n+(a.healBonus||0),0);
+  return {...result,heal:result.success?result.ra+extra:0};
+}
+function publishRoll(){
+  const roll=state.lastRoll;
+  const entry={id:roll.id,type:'test',createdAt:roll.result.createdAt,authorId:state.playerId,authorName:character.name,characterId:character.id,accent:character.accent,result:roll.result};
+  if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'submit',entry},{destination:'ALL'}).catch(()=>{});
+}
+// trava enquanto a mudanca e confirmada, para um clique duplo nao gastar duas vezes
+async function changeRoll(operation,change,usedKey){
+  const roll=state.lastRoll;
+  if(!roll||roll.busy)return;
+  roll.busy=true;
+  try{
+    if(usedKey)roll.used.add(usedKey);
+    if(operation)await sendMutation(operation);
+    if(change){roll.result=withHeal(reviseResult(roll.result,change),roll.check);if(state.lastRoll===roll)publishRoll()}
+  }catch(error){if(usedKey)roll.used.delete(usedKey);toast(error?.message||String(error))}
+  finally{roll.busy=false;renderRoll()}
+}
+function dieAt(index){return state.lastRoll?.result.dice.find(d=>d.index===index)}
+function nudgeDie(index,delta){
+  const die=dieAt(index);if(!die)return;
+  changeRoll({type:'analysis-spend'},{index,value:die.value+delta,note:`ANÁLISE ${delta>0?'+1':'−1'} · ${die.source}`});
+}
+function rerollDie(index,abilityId){
+  const die=dieAt(index),ability=character.abilities.find(a=>a.id===abilityId);if(!die||!ability)return;
+  const value=rollOp2Test({dice:[die]}).dice[0].value;
+  changeRoll({type:'ability-reroll',abilityId},{index,value,note:`${ability.name.toUpperCase()}: ${die.value} → ${value}`},abilityId);
+}
+function addTestBonus(abilityId){
+  const ability=character.abilities.find(a=>a.id===abilityId);
+  changeRoll(null,{addBonus:ability.testBonus.value,note:ability.name.toUpperCase()},abilityId);
+}
+function takeReward(){changeRoll({type:'ability-reward',abilityId:state.lastRoll.check.id},null,'reward')}
+
+async function runCheck(abilityId){
+  const ability=character.abilities.find(a=>a.id===abilityId);
+  if(!await safeMutation({type:'ability-check',abilityId}))return;
+  await rollSkill(ability.check.skill,0,ability);
 }
 
-async function rollSkill(key,idx=0){
+async function rollSkill(key,idx=0,check=null){
   const entries=skillEntries(key);const skill=entries[idx]||entries[0];if(!skill)return;
   const rt=runtime(),attr=skill.attribute,attrSides=stepDie(character.attributes[attr],rt.stepMods[attr]);
   const skillLabel=skillRowLabel(key,skill);
   // Mandatory attribute-scoped bonuses take priority when the four-die limit is reached.
   const compatible=rt.pendingDice.filter(d=>d.scope==='any'||d.scope===attr);
   const eligible=[...compatible.filter(d=>d.scope===attr),...compatible.filter(d=>d.scope==='any')].slice(0,2);
-  const dice=[{sides:attrSides,source:attrLabel(attr),kind:'attribute'},{sides:skill.die,source:skillLabel,kind:'skill'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
-  const result=rollOp2Test({dice,dt:state.roomState.testDt,label:`${skillLabel} + ${attrLabel(attr)}`});
-  showRoll(result);
+  const dice=[{sides:attrSides,source:attrLabel(attr),kind:'attribute'},{sides:skillDie(key,skill),source:skillLabel,kind:'skill'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
+  const label=check?`${check.name} · ${skillLabel}`:`${skillLabel} + ${attrLabel(attr)}`;
+  const result=withHeal(rollOp2Test({dice,dt:check?check.check.dt:state.roomState.testDt,label}),check);
+  state.lastRoll={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,result,check,used:new Set(),busy:false};
+  renderRoll();
+  publishRoll();
   const consumedIds=eligible.map(d=>d.id);
   const failed=result.success===false;
   if(consumedIds.length||failed){
     try{await sendMutation({type:'resolve-roll',consumedIds,failed})}
     catch(error){toast(`ROLAGEM FEITA · ${error?.message||'NÃO FOI POSSÍVEL ATUALIZAR OS EFEITOS.'}`)}
   }
-  const entry={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,type:'test',createdAt:Date.now(),authorId:state.playerId,authorName:character.name,characterId:character.id,accent:character.accent,result};
-  if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'submit',entry},{destination:'ALL'}).catch(()=>{});
 }
 
 function setPreloadProgress(value,complete=false){

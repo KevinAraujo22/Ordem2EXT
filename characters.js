@@ -33,22 +33,18 @@
 //    ]
 //  }
 //
-//  IDs DE HABILIDADE COM COMPORTAMENTO ESPECIAL (botoes interativos na ficha).
-//  Se quiser os mesmos botoes, reaproveite estes ids exatos:
-//    "foco-mental"     -> gasta N PD, +dX no proximo teste MENTAL
-//                         (padrao 2 PD / d4; ajuste com { cost, sides } na habilidade)
-//    "foco-emocional"  -> idem para teste EMOCIONAL
-//    "avaliacao"       -> gasta 2 PD, 2 dados d4 guardados
-//    "prontidao"       -> gasta 3 PD, rodada antecipada
-//    "impeto"          -> barra de Impeto; Executor tb ganha 1 ao falhar.
-//                         Botoes de gasto padrao: 1 espaco = +d4, 3 espacos = +1 passo.
-//                         Sobrescreva com spendTiers, ex. (Heitor):
-//                           spendTiers:[{cost:1,kind:"die",sides:4},
-//                                       {cost:2,kind:"die",sides:10},
-//                                       {cost:3,kind:"step"},
-//                                       {cost:5,kind:"action"}]
-//  Qualquer outro id vira so um cartao de texto (sem botao) -- util para
-//  habilidades passivas.
+//  CAMPOS QUE DAO BOTOES/EFEITOS A UMA HABILIDADE (sem eles e so um texto):
+//    boost: { cost, sides, scope, label }  -> gasta PD, +dX no proximo teste
+//                                            (scope: "any" | "fisico" | "mente" | "emocao")
+//    tracker: "impulse"   -> barra de Impeto; Executor ganha 1 ao falhar.
+//                            Gastos padrao: 1 = +d4, 3 = +1 passo; sobrescreva com
+//                            spendTiers:[{cost:1,kind:"die",sides:4},{cost:3,kind:"step"}]
+//    tracker: "analysis"  -> marcadores de Analise (+2 por acao, max 4), +-1 num dado
+//    reroll: { cost, oncePerRound, notOne } -> rola de novo um dado apos o teste
+//    check: { cost, skill, dt, reward }     -> teste proprio; reward "heal" | "die"
+//    testBonus: { value, label }            -> bonus fixo aplicado apos o teste
+//    skillStep: { pericia: passos }         -> aumento de passo permanente na pericia
+//    healBonus: N                           -> soma N nas curas
 //
 //  DEPOIS DE EDITAR:
 //   - troque/adicione as imagens em assets/characters/ e assets/tokens/
@@ -67,16 +63,16 @@ export const ATTRIBUTES = {
 export const DIE_STEPS = [4, 6, 8, 10, 12, 20];
 
 export const SKILL_ORDER = [
-  "acrobacia", "aptidao", "atletismo", "crime", "disciplina", "enganacao", "furtividade",
-  "intimidar", "intuicao", "luta", "maquinas", "medicina", "ocultismo", "percepcao",
-  "persuasao", "pesquisar", "pontaria", "sobrevivencia", "tecnologia", "vigor"
+  "acrobacia", "aptidao", "atletismo", "carisma", "crime", "disciplina", "enganacao", "furtividade",
+  "inspecionar", "intimidar", "intuicao", "luta", "maquinas", "medicina", "ocultismo", "percepcao",
+  "pontaria", "sobrevivencia", "tecnologia", "vigor"
 ];
 
 export const SKILL_LABELS = {
-  acrobacia: "Acrobacia", aptidao: "Aptidão", atletismo: "Atletismo", crime: "Crime",
-  disciplina: "Disciplina", enganacao: "Enganação", furtividade: "Furtividade", intimidar: "Intimidar",
-  intuicao: "Intuição", luta: "Luta", maquinas: "Máquinas", medicina: "Medicina", ocultismo: "Ocultismo",
-  percepcao: "Percepção", persuasao: "Persuasão", pesquisar: "Pesquisar", pontaria: "Pontaria",
+  acrobacia: "Acrobacia", aptidao: "Aptidão", atletismo: "Atletismo", carisma: "Carisma", crime: "Crime",
+  disciplina: "Disciplina", enganacao: "Enganação", furtividade: "Furtividade", inspecionar: "Inspecionar",
+  intimidar: "Intimidar", intuicao: "Intuição", luta: "Luta", maquinas: "Máquinas", medicina: "Medicina",
+  ocultismo: "Ocultismo", percepcao: "Percepção", pontaria: "Pontaria",
   sobrevivencia: "Sobrevivência", tecnologia: "Tecnologia", vigor: "Vigor"
 };
 
@@ -84,88 +80,93 @@ const s = (die, attribute, specialization = "") => ({ die, attribute, specializa
 
 export const CHARACTERS = {
   raven: {
-    id: "raven", name: "Raven", profile: "Executor", occupation: "Militar", level: 6,
+    id: "raven", name: "Raven", profile: "Executor", occupation: "Focado", level: 6,
     accent: "#d13b22", portrait: "./assets/characters/raven.png", token: "./assets/tokens/raven.png", thumbPosition:"50% 15%", maxPV: 28, maxPD: 24,
     attributes: { fisico: 10, mente: 8, emocao: 6 },
     skills: {
       acrobacia:s(4,"fisico"), aptidao:s(10,"mente","Tática"), atletismo:s(8,"fisico"), crime:s(4,"fisico"),
       disciplina:s(6,"emocao"), enganacao:s(4,"emocao"), furtividade:s(4,"fisico"), intimidar:s(6,"emocao"),
       intuicao:s(4,"emocao"), luta:s(6,"fisico"), maquinas:s(10,"mente"), medicina:s(4,"mente"),
-      ocultismo:s(4,"mente"), percepcao:s(8,"mente"), persuasao:s(4,"emocao"), pesquisar:s(4,"mente"),
+      ocultismo:s(4,"mente"), percepcao:s(8,"mente"), carisma:s(4,"emocao"), inspecionar:s(4,"mente"),
       pontaria:s(10,"fisico"), sobrevivencia:s(8,"mente"), tecnologia:s(4,"mente"), vigor:s(10,"fisico")
     },
     abilities: [
-      { id:"estoico", name:"Estoico", text:"Você recebe +d6 em testes de trauma e, na primeira vez em cada cena que faz um teste de trauma, recupera 9 PD.", highlights:["testes de trauma","teste de trauma","9 PD"] },
-      { id:"impeto", name:"Ímpeto", text:"Você possui uma barra de ímpeto com três espaços. Sempre que falha em um teste, você preenche um espaço na barra. Você pode apagar espaços preenchidos para receber +d4 em um teste, ou apagar três espaços para aumentar um atributo em um passo até o fim da cena.", highlights:["barra de ímpeto","espaços","falha","teste","atributo","passo"], highlightOnce:["espaços"], tracker:"impulse" },
-      { id:"para-bellum", name:"Para Bellum", text:"Você recebe proficiência com armas de fogo e seu dano com essas armas aumenta em +2.", highlights:["proficiência","+2"] }
+      { id:"estoico", name:"Estoico", text:"Você recebe +d6 em testes de trauma e, na primeira vez em que faz um teste de trauma numa cena, recupera 9 PD.", highlights:["testes de trauma","teste de trauma","9 PD"] },
+      { id:"impeto", name:"Ímpeto", text:"Você possui uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, você preenche um espaço na barra. Como uma ação livre, você pode gastar 1 espaço para receber +d4 em um teste, ou 3 espaços para aumentar um atributo em um passo até o fim da cena. No fim da cena, sua barra de ímpeto esvazia.", highlights:["barra de ímpeto","espaços","falha","ação livre","teste","atributo","passo"], highlightOnce:["espaços"], tracker:"impulse" },
+      { id:"para-bellum", name:"Para Bellum", text:"Você causa +2 pontos de dano com armas de fogo.", highlights:["+2"] },
+      { id:"focado", name:"Focado", text:"Quando faz um teste de Físico, você pode gastar 4 PD para receber +d8 no teste.", highlights:["teste de Físico","4 PD"], boost:{ cost:4, sides:8, scope:"fisico", label:"NO PRÓXIMO TESTE FÍSICO" } }
     ]
   },
   val: {
-    id: "val", name: "Val", profile: "Vigilante", occupation: "Médico", level: 6,
+    id: "val", name: "Val", profile: "Vigilante", occupation: "Curandeiro", level: 6,
     accent: "#5f9e3e", portrait: "./assets/characters/val.png", token: "./assets/tokens/val.png", thumbPosition:"50% 15%", maxPV: 18, maxPD: 32,
     attributes: { fisico: 6, mente: 10, emocao: 8 },
     skills: {
       acrobacia:s(4,"fisico"), aptidao:s(10,"mente","Exatas"), atletismo:s(4,"fisico"), crime:s(4,"fisico"),
       disciplina:s(10,"emocao"), enganacao:s(6,"emocao"), furtividade:s(4,"fisico"), intimidar:s(4,"emocao"),
       intuicao:s(8,"emocao"), luta:s(4,"fisico"), maquinas:s(4,"mente"), medicina:s(10,"mente"),
-      ocultismo:s(8,"mente"), percepcao:s(6,"mente"), persuasao:s(8,"emocao"), pesquisar:s(6,"mente"),
+      ocultismo:s(8,"mente"), percepcao:s(6,"mente"), carisma:s(8,"emocao"), inspecionar:s(6,"mente"),
       pontaria:s(10,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(10,"mente"), vigor:s(4,"fisico")
     },
     abilities: [
-      { id:"prontidao", name:"Prontidão", text:"No início de qualquer conflito, você pode gastar 3 PD. Se fizer isso, ganha uma rodada na qual pode agir antes dos demais personagens e NPCs.", highlights:["3 PD","ganha uma rodada"], action:"readiness" },
-      { id:"tecnica-medicinal", name:"Técnica Medicinal", text:"Sempre que você usa um efeito que cura pontos de vida, seu efeito cura +1 PV (ou +1 PV por dado).", highlights:["cura","+1 PV"] },
-      { id:"varredura-ampla", name:"Varredura Ampla", text:"Quando investiga um ponto de interesse, você pode escolher duas perícias e receber informações de ambas.", highlights:["investiga","duas perícias"] }
+      { id:"prontidao", name:"Prontidão", text:"Uma vez por rodada, quando você ou outro ser em alcance curto faz um teste, você pode gastar 2 PD para rolar novamente, ou para fazer o outro ser rolar novamente, um dos dados do teste cujo resultado não tenha sido 1.", highlights:["uma vez por rodada","2 PD"], reroll:{ cost:2, oncePerRound:true, notOne:true } },
+      { id:"sexto-sentido", name:"Sexto Sentido", text:"Uma vez por cena, você pode gastar 3 PD para fazer um teste de Intuição (DT 10). Se passar, tem um pressentimento sobre a situação: a critério do mestre, recebe uma dica sobre a cena ou um d10 de bônus que deve usar até o fim da cena.", highlights:["uma vez por cena","3 PD","DT 10"], check:{ cost:3, skill:"intuicao", dt:10, reward:"die", sides:10 } },
+      { id:"socorrista", name:"Socorrista", text:"Você pode gastar uma ação e 2 PD para curar um aliado em alcance curto. Faça um teste de Medicina (DT 10). Se passar, você cura uma quantidade de PV do aliado igual à RA do teste. Você só pode usar este poder em um mesmo alvo uma vez por cena e, na rodada em que o usa, o alvo não pode fazer nenhuma ação.", highlights:["2 PD","DT 10","RA"], check:{ cost:2, skill:"medicina", dt:10, reward:"heal" } },
+      { id:"curandeiro", name:"Curandeiro", text:"Sempre que você usa um efeito que cura PV ou PD, seu efeito cura +4 PV ou +4 PD.", highlights:["cura","+4 PV","+4 PD"], healBonus:4 }
     ]
   },
   amanda: {
-    id: "amanda", name: "Amanda", profile: "Analista", occupation: "Cientista", level: 6,
+    id: "amanda", name: "Amanda", profile: "Analista", occupation: "Observador", level: 6,
     accent: "#4a84cf", portrait: "./assets/characters/amanda.png", token: "./assets/tokens/amanda.png", thumbPosition:"50% 15%", maxPV: 26, maxPD: 26,
     attributes: { fisico: 8, mente: 8, emocao: 8 },
     skills: {
       acrobacia:s(4,"fisico"), aptidao:[s(8,"mente","Burocracia"), s(8,"mente","Exatas")], atletismo:s(4,"fisico"), crime:s(6,"fisico"),
       disciplina:s(6,"emocao"), enganacao:s(6,"emocao"), furtividade:s(4,"fisico"), intimidar:s(4,"emocao"),
       intuicao:s(8,"emocao"), luta:s(4,"fisico"), maquinas:s(6,"mente"), medicina:s(6,"mente"),
-      ocultismo:s(4,"mente"), percepcao:s(10,"mente"), persuasao:s(4,"emocao"), pesquisar:s(10,"mente"),
+      ocultismo:s(4,"mente"), percepcao:s(10,"mente"), carisma:s(4,"emocao"), inspecionar:s(10,"mente"),
       pontaria:s(4,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(10,"mente"), vigor:s(4,"fisico")
     },
     abilities: [
-      { id:"avaliacao", name:"Avaliação", text:"Você pode gastar uma ação e 2 PD para observar um ser ou um ambiente. Você recebe 2d4 que pode usar em testes relativos àquele ser ou ambiente (você pode usá-los como quiser, recebendo +2d4 em um teste ou +d4 em dois testes). Você não pode acumular mais do que dois dados bônus por esta habilidade.", highlights:["uma ação e 2 PD"], action:"evaluation" },
-      { id:"foco-mental", name:"Foco Mental", text:"Quando faz um teste mental, você pode gastar 4 PD para receber +d8 no teste.", highlights:["teste mental","4 PD"], action:"focusMental", cost:4, sides:8 },
-      { id:"olhar-infalivel", name:"Olhar Infalível", text:"Quando faz um teste de examinar, você pode gastar 2 PD para rolar novamente um dos dados do teste.", highlights:["teste de examinar","2 PD"] }
+      { id:"analise", name:"Análise", text:"Você pode gastar uma ação para receber 2 marcadores de análise. Quando faz um teste, após rolar os dados, pode gastar quantos marcadores quiser. Para cada marcador gasto, pode mudar o resultado de um dado em +1 ou -1 (até o máximo daquele dado). Você pode acumular no máximo 4 marcadores de análise e, no fim da cena, perde quaisquer marcadores não usados.", highlights:["ação","2 marcadores de análise","+1","-1","4 marcadores de análise"], tracker:"analysis" },
+      { id:"foco-mental", name:"Foco Mental", text:"Quando faz um teste mental (qualquer teste com o atributo Mente), você pode gastar 4 PD para receber +d8 no teste.", highlights:["teste mental","4 PD"], boost:{ cost:4, sides:8, scope:"mente", label:"NO PRÓXIMO TESTE MENTAL" } },
+      { id:"olhar-infalivel", name:"Olhar Infalível", text:"Quando faz um teste da ação examinar, você pode gastar 2 PD para rolar novamente um dos dados do teste.", highlights:["examinar","2 PD"], reroll:{ cost:2 } },
+      { id:"observador", name:"Observador", text:"Sempre que você faz a ação investigar, pode escolher duas perícias da lista do ponto de interesse. Além disso, se escolher a opção examinar, você recebe +d8 no teste.", highlights:["investigar","examinar"], boost:{ cost:0, sides:8, scope:"any", label:"NO TESTE DE EXAMINAR" } }
     ]
   },
   antonio: {
-    id: "antonio", name: "Antônio", profile: "Analista", occupation: "Professor", level: 6,
+    id: "antonio", name: "Antônio", profile: "Analista", occupation: "Mentor", level: 6,
     accent: "#4a84cf", portrait: "./assets/characters/antonio.png", token: "./assets/tokens/antonio.png", thumbPosition:"50% 15%", maxPV: 24, maxPD: 24,
     attributes: { fisico: 6, mente: 12, emocao: 6 },
     skills: {
       acrobacia:s(4,"fisico"), aptidao:[s(10,"mente","Humanas"), s(8,"mente","Burocracia")], atletismo:s(4,"fisico"), crime:s(8,"fisico"),
       disciplina:s(10,"emocao"), enganacao:s(8,"emocao"), furtividade:s(6,"fisico"), intimidar:s(4,"emocao"),
       intuicao:s(8,"emocao"), luta:s(4,"fisico"), maquinas:s(4,"mente"), medicina:s(4,"mente"),
-      ocultismo:s(10,"mente"), percepcao:s(8,"mente"), persuasao:s(4,"emocao"), pesquisar:s(4,"mente"),
-      pontaria:s(6,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(6,"mente"), vigor:s(8,"fisico")
+      ocultismo:s(10,"mente"), percepcao:s(8,"mente"), carisma:s(4,"emocao"), inspecionar:s(8,"mente"),
+      pontaria:s(6,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(6,"mente"), vigor:s(4,"fisico")
     },
     abilities: [
+      { id:"analise", name:"Análise", text:"Você pode gastar uma ação para receber 2 marcadores de análise. Quando faz um teste, após rolar os dados, pode gastar quantos marcadores quiser. Para cada marcador gasto, pode mudar o resultado de um dado em +1 ou -1 (até o máximo daquele dado). Você pode acumular no máximo 4 marcadores de análise e, no fim da cena, perde quaisquer marcadores não usados.", highlights:["ação","2 marcadores de análise","+1","-1","4 marcadores de análise"], tracker:"analysis" },
       { id:"amor-descoberta", name:"Amor pela Descoberta", text:"Quando examina um ponto de interesse e recebe uma informação nova, você recupera 1 PD.", highlights:["examina","1 PD"] },
-      { id:"avaliacao", name:"Avaliação", text:"Você pode gastar uma ação e 2 PD para observar um ser ou um ambiente. Você recebe 2d4 que pode usar em testes relativos àquele ser ou ambiente (você pode usá-los como quiser, recebendo +2d4 em um teste ou +d4 em dois testes). Você não pode acumular mais do que dois dados bônus por esta habilidade.", highlights:["uma ação e 2 PD"], action:"evaluation" },
-      { id:"mentoria", name:"Mentoria", text:"Quando ajuda outro personagem, você pode fazer um teste da perícia que usou para ajudar contra DT 7. Se passar, o personagem ajudado pode substituir um dos dados rolados por ele pela sua rolagem alta.", highlights:["ajuda","DT 7"] }
+      { id:"obcecado-detalhes", name:"Obcecado por Detalhes", text:"Você recebe +1 em testes da ação examinar e, quando faz um teste de Inspecionar, recebe um aumento de passo.", highlights:["+1","examinar","Inspecionar","aumento de passo"], testBonus:{ value:1, label:"+1 EXAMINAR" }, skillStep:{ inspecionar:1 } },
+      { id:"mentoria", name:"Mentor", text:"Quando ajuda outro personagem, você pode fazer um teste da perícia que usou para ajudar contra DT 7. Se passar, o personagem ajudado pode substituir um dos dados rolados por ele pela sua RA.", highlights:["ajuda","DT 7","RA"] }
     ]
   },
   heitor: {
-    id: "heitor", name: "Heitor", profile: "Executor", occupation: "Policial", level: 6,
+    id: "heitor", name: "Heitor", profile: "Executor", occupation: "Marcial", level: 6,
     accent: "#d13b22", portrait: "./assets/characters/heitor.png", token: "./assets/tokens/heitor.png", thumbPosition:"50% 12%", maxPV: 34, maxPD: 20, maxImpulse: 5,
     attributes: { fisico: 10, mente: 6, emocao: 8 },
     skills: {
       acrobacia:s(4,"fisico"), aptidao:s(8,"mente","Tática"), atletismo:s(10,"fisico"), crime:s(4,"fisico"),
       disciplina:s(6,"emocao"), enganacao:s(4,"emocao"), furtividade:s(4,"fisico"), intimidar:s(6,"emocao"),
       intuicao:s(4,"emocao"), luta:s(10,"fisico"), maquinas:s(4,"mente"), medicina:s(4,"mente"),
-      ocultismo:s(4,"mente"), percepcao:s(10,"mente"), persuasao:s(4,"emocao"), pesquisar:s(6,"mente"),
+      ocultismo:s(4,"mente"), percepcao:s(10,"mente"), carisma:s(4,"emocao"), inspecionar:s(6,"mente"),
       pontaria:s(8,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(4,"mente"), vigor:s(8,"fisico")
     },
     abilities: [
-      { id:"impeto", name:"Ímpeto", text:"Você possui uma barra de ímpeto com cinco espaços. Sempre que falha em um teste, você preenche um espaço na barra. Você pode apagar espaços preenchidos para: apagar um espaço e receber +d4 em um teste; apagar dois espaços e receber +d10 em um teste; apagar três espaços e aumentar um atributo em um passo até o fim da cena; apagar cinco espaços e fazer uma ação extra na rodada.", highlights:["barra de ímpeto","espaços","falha","teste","atributo","passo"], highlightOnce:["espaços"], tracker:"impulse", spendTiers:[{cost:1,kind:"die",sides:4},{cost:2,kind:"die",sides:10},{cost:3,kind:"step"},{cost:5,kind:"action"}] },
+      { id:"impeto", name:"Ímpeto", text:"Você possui uma barra de ímpeto com 5 espaços. Sempre que falha em um teste, você preenche um espaço na barra. Como uma ação livre, você pode gastar 1 espaço para receber +d4 em um teste, 2 espaços para receber +d10 em um teste, ou 3 espaços para aumentar um atributo em um passo até o fim da cena. No fim da cena, sua barra de ímpeto esvazia.", highlights:["barra de ímpeto","espaços","falha","ação livre","teste","atributo","passo"], highlightOnce:["espaços"], tracker:"impulse", spendTiers:[{cost:1,kind:"die",sides:4},{cost:2,kind:"die",sides:10},{cost:3,kind:"step"}] },
       { id:"incansavel", name:"Incansável", text:"Uma vez por cena de conflito, você pode gastar 5 PV para fazer uma ação extra.", highlights:["5 PV","ação extra"] },
-      { id:"linha-de-tiro", name:"Linha de Tiro", text:"Você recebe proficiência com armas de fogo e, quando faz um teste de ataque com essas armas, pode gastar 4 PD para receber +d10 no teste.", highlights:["proficiência","4 PD"] }
+      { id:"linha-de-tiro", name:"Linha de Tiro", text:"Quando você faz um teste de ataque com armas de fogo, pode gastar 2 PD para receber +d10 no teste.", highlights:["teste de ataque","2 PD"], boost:{ cost:2, sides:10, scope:"any", label:"NO ATAQUE COM ARMA DE FOGO" } },
+      { id:"marcial", name:"Marcial", text:"Quando faz um teste de ataque, você pode gastar 4 PD para receber +d10 no teste.", highlights:["teste de ataque","4 PD"], boost:{ cost:4, sides:10, scope:"any", label:"NO PRÓXIMO ATAQUE" } }
     ]
   }
 };
@@ -176,7 +177,7 @@ export function defaultRuntimeState() {
     testDt: null,
     assignments: {},
     characters: Object.fromEntries(Object.values(CHARACTERS).map(c => [c.id, {
-      pv: c.maxPV, pd: c.maxPD, impulse: 0, evaluationDice: 0, readiness: false,
+      pv: c.maxPV, pd: c.maxPD, impulse: 0, analysis: 0, readiness: false,
       pendingDice: [], stepMods: { fisico: 0, mente: 0, emocao: 0 }, updatedAt: Date.now()
     }]))
   };

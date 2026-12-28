@@ -800,3 +800,5 @@ button {
   .level-inline>b { min-width: 24px; height: 27px; font-size: 15px; padding: 0 4px 1px; }
   .open-btn,.primary-open,.gm-open,.close-chat { font-size: 12px; }
 }
+
+.scene-end { width: 100%; margin: 0 0 14px; padding: 10px; border: 1px solid #4a4a4a; background: #161616; cursor: pointer; }

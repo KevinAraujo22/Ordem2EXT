@@ -14,6 +14,8 @@ export const SYNC_CHANNEL = 'io.github.kevinaraujo22.ordem2ext/sync-v1';
 export const CHAT_CHANNEL = 'io.github.kevinaraujo22.ordem2ext.chat/channel-v1';
 export const SHEET_MODAL_ID = `${ID}/sheet`;
 
+export const MAX_ANALYSIS = 4;
+
 export function clamp(n, min, max) {
   n = Number(n);
   if (!Number.isFinite(n)) return min;
@@ -49,7 +51,7 @@ export function normalizeRuntimeState(raw) {
     target.pv = clamp(incoming.pv ?? target.pv, 0, character.maxPV);
     target.pd = clamp(incoming.pd ?? target.pd, 0, character.maxPD);
     target.impulse = clamp(Math.trunc(incoming.impulse ?? 0), 0, character.maxImpulse || 3);
-    target.evaluationDice = clamp(Math.trunc(incoming.evaluationDice ?? 0), 0, 2);
+    target.analysis = clamp(Math.trunc(incoming.analysis ?? 0), 0, MAX_ANALYSIS);
     target.readiness = Boolean(incoming.readiness);
     target.pendingDice = Array.isArray(incoming.pendingDice)
       ? incoming.pendingDice.slice(-4).map(normalizePendingDie)
@@ -104,11 +106,25 @@ export function applyOperation(stateInput, operation, sender) {
     if (!size.ok) throw new Error(`Estado das fichas excederia ${(size.bytes/1024).toFixed(1)} KB.`);
     return state;
   }
+  if (operation?.type === 'scene-end') {
+    if (sender.role !== 'GM') throw new Error('Somente o Mestre pode encerrar a cena.');
+    for (const rt of Object.values(state.characters)) {
+      Object.assign(rt, { impulse: 0, analysis: 0, readiness: false, pendingDice: [], stepMods: { fisico:0, mente:0, emocao:0 }, updatedAt: Date.now() });
+    }
+    return state;
+  }
   const id = String(operation?.characterId || '');
   const runtime = state.characters[id];
   const character = CHARACTERS[id];
   if (!runtime || !character) throw new Error('Personagem inválido.');
   if (!isAuthorized(state, id, sender.playerId, sender.role)) throw new Error('Sem permissão para alterar esta ficha.');
+
+  // custo e efeito vem sempre de characters.js, nunca de quem pediu
+  const ability = character.abilities.find(a => a.id === operation.abilityId);
+  const payPd = cost => {
+    if (runtime.pd < cost) throw new Error('PD insuficiente.');
+    runtime.pd -= cost;
+  };
 
   switch (operation.type) {
     case 'resource':
@@ -135,15 +151,14 @@ export function applyOperation(stateInput, operation, sender) {
       if (character.profile === 'Executor' && operation.failed === true) runtime.impulse = clamp(runtime.impulse + 1, 0, character.maxImpulse || 3);
       break;
     }
-    case 'evaluation-set': runtime.evaluationDice = clamp(Math.trunc(operation.value), 0, 2); break;
-    case 'evaluation-use': {
-      const count = clamp(Math.trunc(operation.count || 1), 1, 2);
-      if (runtime.evaluationDice < count) throw new Error('Dados de Avaliação insuficientes.');
-      runtime.evaluationDice -= count;
-      for (let i=0;i<count;i++) runtime.pendingDice.push(makeBonusDie('Avaliação', 'any', {effectKey:`evaluation-${Date.now()}-${i}`}));
-      runtime.pendingDice = runtime.pendingDice.slice(-4);
+    case 'analysis-gain':
+      if (runtime.analysis >= MAX_ANALYSIS) throw new Error('Marcadores de análise no máximo.');
+      runtime.analysis = clamp(runtime.analysis + 2, 0, MAX_ANALYSIS);
       break;
-    }
+    case 'analysis-spend':
+      if (runtime.analysis < 1) throw new Error('Sem marcadores de análise.');
+      runtime.analysis -= 1;
+      break;
     case 'step-mod': {
       const attr = String(operation.attribute || '');
       if (!(attr in runtime.stepMods)) throw new Error('Atributo inválido.');
@@ -151,37 +166,29 @@ export function applyOperation(stateInput, operation, sender) {
       break;
     }
     case 'step-reset': runtime.stepMods = { fisico:0, mente:0, emocao:0 }; break;
-    case 'ability-focus': {
-      const scope = String(operation.scope || 'any');
-      const source = String(operation.source || 'Foco');
-      // Custo em PD e lados do dado bonus sao configuraveis pela habilidade
-      // (characters.js: { cost, sides }). Padrao das regras base: 2 PD / d4.
-      const cost = clamp(Math.trunc(operation.cost ?? 2), 0, 20);
-      const sides = Math.max(4, Number(operation.sides) || 4);
-      const effectKey = `focus:${scope}`;
-      if (hasPending(runtime, effectKey)) throw new Error(`${source} já está preparado.`);
-      if (runtime.pd < cost) throw new Error('PD insuficiente.');
-      runtime.pd -= cost;
-      runtime.pendingDice = [...runtime.pendingDice, makeBonusDie(source, scope, {effectKey, sides})].slice(-4);
+    case 'ability-boost': {
+      if (!ability?.boost) throw new Error('Habilidade inválida.');
+      const effectKey = `boost:${ability.id}`;
+      if (hasPending(runtime, effectKey)) throw new Error(`${ability.name} já está preparado.`);
+      payPd(ability.boost.cost);
+      runtime.pendingDice = [...runtime.pendingDice, makeBonusDie(ability.name, ability.boost.scope, {effectKey, sides:ability.boost.sides})].slice(-4);
       break;
     }
-    case 'ability-evaluation':
-      if (runtime.pd < 2) throw new Error('PD insuficiente.');
-      if (runtime.evaluationDice > 0 || runtime.pendingDice.some(d => d.source === 'Avaliação')) throw new Error('Avaliação já está ativa.');
-      runtime.pd -= 2;
-      runtime.evaluationDice = 2;
+    case 'ability-reroll':
+      if (!ability?.reroll) throw new Error('Habilidade inválida.');
+      if (ability.reroll.oncePerRound && runtime.readiness) throw new Error(`${ability.name} já foi usada nesta rodada.`);
+      payPd(ability.reroll.cost);
+      if (ability.reroll.oncePerRound) runtime.readiness = true;
       break;
-    case 'ability-readiness':
-      if (runtime.readiness) throw new Error('Prontidão já está ativa.');
-      if (runtime.pd < 3) throw new Error('PD insuficiente.');
-      runtime.pd -= 3;
-      runtime.readiness = true;
+    case 'ability-check':
+      if (!ability?.check) throw new Error('Habilidade inválida.');
+      payPd(ability.check.cost);
       break;
-    case 'impulse-spend-one':
-      if (runtime.impulse < 1) throw new Error('Ímpeto insuficiente.');
-      runtime.impulse -= 1;
-      runtime.pendingDice = [...runtime.pendingDice, makeBonusDie('Ímpeto', 'any', {effectKey:`impulse-${Date.now()}`})].slice(-4);
+    case 'ability-reward':
+      if (ability?.check?.reward !== 'die') throw new Error('Habilidade inválida.');
+      runtime.pendingDice = [...runtime.pendingDice, makeBonusDie(ability.name, 'any', {effectKey:`reward:${ability.id}`, sides:ability.check.sides})].slice(-4);
       break;
+    case 'round-reset': runtime.readiness = false; break;
     case 'impulse-spend-die': {
       // Gasta N espaços de Ímpeto por um dado bônus (base: 1 espaço = +d4;
       // tiers extras via ability.spendTiers em characters.js, ex.: Heitor 2 = +d10).
@@ -192,14 +199,6 @@ export function applyOperation(stateInput, operation, sender) {
       runtime.pendingDice = [...runtime.pendingDice, makeBonusDie('Ímpeto', 'any', {effectKey:`impulse-${Date.now()}`, sides})].slice(-4);
       break;
     }
-    case 'impulse-spend-action': {
-      // Gasta N espaços por uma ação extra na rodada (só desconta o Ímpeto;
-      // a ação em si é narrada pelo jogador). Ex.: Heitor 5 espaços.
-      const cost = clamp(Math.trunc(operation.cost ?? 5), 1, 20);
-      if (runtime.impulse < cost) throw new Error('Ímpeto insuficiente.');
-      runtime.impulse -= cost;
-      break;
-    }
     case 'impulse-spend-three': {
       const attr = String(operation.attribute || '');
       if (!(attr in runtime.stepMods)) throw new Error('Atributo inválido.');
@@ -208,7 +207,6 @@ export function applyOperation(stateInput, operation, sender) {
       runtime.stepMods[attr] = clamp(runtime.stepMods[attr] + 1, -4, 4);
       break;
     }
-    case 'readiness-set': runtime.readiness = Boolean(operation.value); break;
     default: throw new Error('Operação desconhecida.');
   }
 

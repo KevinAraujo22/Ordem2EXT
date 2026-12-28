@@ -1,6 +1,6 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
 import { CHARACTERS, stepDie } from './characters.js';
-import { ROOM_STATE_KEY, SHEET_MODAL_ID, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js';
+import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js';
 
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');
@@ -49,7 +49,8 @@ function renderGM(){
   }).join('');
   content.innerHTML=`
     <section class="prep-section"><div class="section-title"><span>PREPARAÇÃO RÁPIDA</span></div><div class="presets"><div class="preset"><b>3 JOGADORES</b><span>Raven · Val · Amanda</span></div><div class="preset"><b>4 JOGADORES</b><span>Raven · Val · Amanda · Antônio</span></div><div class="preset"><b>5 JOGADORES</b><span>Raven · Val · Amanda · Antônio · Heitor</span></div></div><div class="help-card"><strong>ATRIBUA UM PERSONAGEM PARA CADA JOGADOR.</strong><p>PV, PD, efeitos e atribuições ficam salvos na sala do Owlbear. A mesma mesa continua de onde parou ao trocar de navegador ou dispositivo.</p></div></section>
-    <div class="section-title"><span>PERSONAGENS</span></div><div class="roster gm-roster">${cards}</div>`;
+    <button id="sceneEnd" class="primary-open scene-end" type="button">ENCERRAR CENA</button><div class="section-title"><span>PERSONAGENS</span></div><div class="roster gm-roster">${cards}</div>`;
+  content.querySelector('#sceneEnd').addEventListener('click',async()=>{if(!confirm('Encerrar a cena? Ímpeto, marcadores de análise, aumentos de passo e bônus preparados de todos serão zerados.'))return;try{await saveRoomState(applyOperation(state.roomState,{type:'scene-end'},{playerId:state.playerId,role:state.role}));render();showNotice('CENA ENCERRADA.')}catch(e){showNotice(e.message||String(e))}});
   content.querySelectorAll('[data-assign]').forEach(select=>{const assignment=state.roomState.assignments?.[select.dataset.assign];select.value=assignment?.playerId||'';select.addEventListener('change',async()=>{try{await assignCharacter(select.dataset.assign,select.value);showNotice(select.value?'PERSONAGEM ATRIBUÍDO.':'ATRIBUIÇÃO REMOVIDA.')}catch(e){showNotice(e.message||String(e))}})});
   content.querySelectorAll('[data-open]').forEach(btn=>btn.addEventListener('click',()=>openSheet(btn.dataset.open)));
 }
