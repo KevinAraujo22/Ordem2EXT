@@ -1,6 +1,6 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
 import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js';
 import { rollOp2Test, reviseResult } from './roll.js';
 import { renderResultCard } from './roll-card.js';
 
@@ -241,7 +241,18 @@ function setupEquipment(){
   });
 }
 
-function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderEquipment();renderPending();renderRoll()}
+function renderRelations(){
+  const rt=runtime();
+  $('#relations').innerHTML=Object.values(CHARACTERS).filter(c=>c.id!==characterId).map(c=>{
+    const level=rt.relations?.[c.id]||0;
+    const dots=Array.from({length:MAX_RELATION},(_,i)=>i+1).map(n=>`<button type="button" class="relation-dot ${level>=n?'on':''}" data-relation="${c.id}" data-level="${n}" aria-pressed="${level>=n}" aria-label="Relação ${n} com ${escapeHtml(c.name)}"></button>`).join('');
+    return `<article class="relation-card"><img src="${c.token}" alt="" /><h3>${escapeHtml(c.name)}</h3><span>Relação</span><div class="relation-dots">${dots}</div></article>`;
+  }).join('');
+  // clicar no ultimo circulo marcado desmarca ele
+  $('#relations').querySelectorAll('[data-relation]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.relation,n=Number(btn.dataset.level),current=runtime().relations?.[id]||0;safeMutation({type:'relation-set',targetId:id,value:current===n?n-1:n})}));
+}
+
+function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderEquipment();renderRelations();renderPending();renderRoll()}
 function render(){if(!character){$('#unauthorized').textContent='Personagem inexistente.';$('#unauthorized').classList.remove('hidden');return}renderStatic();const auth=!OBR.isAvailable||isAuthorized(state.roomState,characterId,state.playerId,state.role);$('#unauthorized').classList.toggle('hidden',auth);$('#sheetBody').classList.toggle('hidden',!auth);if(auth)renderDynamic()}
 
 async function handleAbility(action){

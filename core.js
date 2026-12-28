@@ -16,6 +16,7 @@ export const SHEET_MODAL_ID = `${ID}/sheet`;
 
 export const MAX_ANALYSIS = 4;
 export const MAX_ARMOR = 10;
+export const MAX_RELATION = 3;
 export const ITEM_LIMITS = { count: 20, name: 60, text: 500, qty: 999 };
 
 export function clamp(n, min, max) {
@@ -78,6 +79,10 @@ export function normalizeRuntimeState(raw) {
     target.analysis = clamp(Math.trunc(incoming.analysis ?? 0), 0, MAX_ANALYSIS);
     target.readiness = Boolean(incoming.readiness);
     target.armor = clamp(Math.trunc(incoming.armor ?? target.armor), 0, MAX_ARMOR);
+    for (const other of Object.keys(CHARACTERS)) {
+      const level = clamp(Math.trunc(incoming.relations?.[other] ?? 0), 0, MAX_RELATION);
+      if (other !== id && level) (target.relations ||= {})[other] = level;
+    }
     if (Array.isArray(incoming.equipment)) target.equipment = incoming.equipment.slice(0, ITEM_LIMITS.count).map(x => storedItem(character, x)).filter(Boolean);
     target.pendingDice = Array.isArray(incoming.pendingDice)
       ? incoming.pendingDice.slice(-4).map(normalizePendingDie)
@@ -215,6 +220,12 @@ export function applyOperation(stateInput, operation, sender) {
       runtime.pendingDice = [...runtime.pendingDice, makeBonusDie(ability.name, 'any', {effectKey:`reward:${ability.id}`, sides:ability.check.sides})].slice(-4);
       break;
     case 'armor-adjust': runtime.armor = clamp(runtime.armor + Math.trunc(operation.delta || 0), 0, MAX_ARMOR); break;
+    case 'relation-set': {
+      const other = String(operation.targetId || '');
+      if (!CHARACTERS[other] || other === id) throw new Error('Personagem inválido.');
+      runtime.relations = { ...runtime.relations, [other]: clamp(Math.trunc(operation.value), 0, MAX_RELATION) };
+      break;
+    }
     case 'item-save': {
       const items = equipmentList(character, runtime);
       const item = storedItem(character, operation.item);
