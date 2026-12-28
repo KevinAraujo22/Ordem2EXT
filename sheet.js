@@ -358,7 +358,7 @@ async function rollSkill(key,idx=0,check=null){
   // Mandatory attribute-scoped bonuses take priority when the four-die limit is reached.
   const compatible=rt.pendingDice.filter(d=>d.scope==='any'||d.scope===attr);
   const eligible=[...compatible.filter(d=>d.scope===attr),...compatible.filter(d=>d.scope==='any')].slice(0,2);
-  const dice=[{sides:attrSides,source:attrLabel(attr),kind:'attribute'},{sides:skillDie(key,skill),source:skillLabel,kind:'skill'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
+  const dice=[{sides:skillDie(key,skill),source:skillLabel,kind:'skill'},{sides:attrSides,source:attrLabel(attr),kind:'attribute'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
   const label=check?`${check.name} · ${skillLabel}`:`${skillLabel} + ${attrLabel(attr)}`;
   const result=withHeal(rollOp2Test({dice,dt:check?check.check.dt:state.roomState.testDt,label}),check);
   state.lastRoll={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,skill:key,result,check,used:new Set(),busy:false};
