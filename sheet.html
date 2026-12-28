@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#050505" />
   <title>Ficha</title>
   <link rel="icon" href="./assets/ui/fichas-icon.png" />
-  <link rel="stylesheet" href="./fonts.css?v=1.1.0" />
-  <link rel="stylesheet" href="./sheet.css?v=1.1.0" />
-  <link rel="stylesheet" href="./roll-card.css?v=1.1.0" />
+  <link rel="stylesheet" href="./fonts.css?v=1.2.0" />
+  <link rel="stylesheet" href="./sheet.css?v=1.2.0" />
+  <link rel="stylesheet" href="./roll-card.css?v=1.2.0" />
 </head>
 <body>
   <div id="preloader" class="preloader" aria-hidden="true">
@@ -71,7 +71,28 @@
             <div class="resource-actions"><button data-res="pd" data-delta="-1" aria-label="Remover 1 PD">−</button><button data-res="pd" data-delta="1" aria-label="Adicionar 1 PD">+</button></div>
           </article>
         </section>
+        <nav class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="abilities" aria-selected="true">HABILIDADES</button>
+          <button type="button" role="tab" data-tab="equipment" aria-selected="false">EQUIPAMENTOS</button>
+        </nav>
         <section id="abilities" class="abilities"></section>
+        <section id="equipment" class="equipment hidden">
+          <div class="armor">
+            <span>PONTOS DE ARMADURA</span>
+            <button type="button" data-armor="-1" aria-label="Remover 1 ponto de armadura">−</button>
+            <b id="armorValue">0</b>
+            <button type="button" data-armor="1" aria-label="Adicionar 1 ponto de armadura">+</button>
+          </div>
+          <input id="itemSearch" type="search" placeholder="Buscar equipamento" aria-label="Buscar equipamento" />
+          <div id="items"></div>
+          <button type="button" id="itemNew" class="item-new">+ ADICIONAR ITEM</button>
+          <form id="itemForm" class="item-form hidden">
+            <label>NOME<input name="name" maxlength="60" required autocomplete="off" /></label>
+            <label>DESCRIÇÃO<textarea name="text" maxlength="500" rows="4"></textarea></label>
+            <label>QUANTIDADE (OPCIONAL)<input name="qty" type="number" min="0" max="999" /></label>
+            <div class="item-buttons"><button type="submit">SALVAR</button><button type="button" id="itemCancel">CANCELAR</button></div>
+          </form>
+        </section>
       </aside>
     </section>
 

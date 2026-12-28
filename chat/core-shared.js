@@ -15,11 +15,35 @@ export const CHAT_CHANNEL = 'io.github.kevinaraujo22.ordem2ext.chat/channel-v1';
 export const SHEET_MODAL_ID = `${ID}/sheet`;
 
 export const MAX_ANALYSIS = 4;
+export const MAX_ARMOR = 10;
+export const ITEM_LIMITS = { count: 20, name: 60, text: 500, qty: 999 };
 
 export function clamp(n, min, max) {
   n = Number(n);
   if (!Number.isFinite(n)) return min;
   return Math.max(min, Math.min(max, n));
+}
+
+// Item guardado na sala: { ref, qty } aponta para um item de characters.js
+// (nao gasta espaco com o texto); { id, name, text, qty } e um item escrito na mesa.
+function storedItem(character, x) {
+  const qty = x?.qty === null || x?.qty === undefined || x?.qty === '' ? null : clamp(Math.trunc(x.qty), 0, ITEM_LIMITS.qty);
+  const id = String(x?.ref || x?.id || '');
+  const base = character.equipment?.find(i => i.id === id);
+  const name = String(x?.name ?? base?.name ?? '').trim().slice(0, ITEM_LIMITS.name);
+  const text = String(x?.text ?? base?.text ?? '').trim().slice(0, ITEM_LIMITS.text);
+  const extra = qty === null ? {} : { qty };
+  if (base && name === base.name && text === base.text.slice(0, ITEM_LIMITS.text)) return { ref: id, ...extra };
+  return id && name ? { id, name, text, ...extra } : null;
+}
+
+export function equipmentList(character, runtime) {
+  if (!Array.isArray(runtime?.equipment)) return (character.equipment || []).map(i => ({ ...i, qty: i.qty ?? null }));
+  return runtime.equipment.flatMap(x => {
+    if (!x.ref) return [{ ...x, qty: x.qty ?? null }];
+    const base = character.equipment?.find(i => i.id === x.ref);
+    return base ? [{ ...base, qty: x.qty ?? null }] : [];
+  });
 }
 
 function normalizePendingDie(x) {
@@ -53,6 +77,8 @@ export function normalizeRuntimeState(raw) {
     target.impulse = clamp(Math.trunc(incoming.impulse ?? 0), 0, character.maxImpulse || 3);
     target.analysis = clamp(Math.trunc(incoming.analysis ?? 0), 0, MAX_ANALYSIS);
     target.readiness = Boolean(incoming.readiness);
+    target.armor = clamp(Math.trunc(incoming.armor ?? target.armor), 0, MAX_ARMOR);
+    if (Array.isArray(incoming.equipment)) target.equipment = incoming.equipment.slice(0, ITEM_LIMITS.count).map(x => storedItem(character, x)).filter(Boolean);
     target.pendingDice = Array.isArray(incoming.pendingDice)
       ? incoming.pendingDice.slice(-4).map(normalizePendingDie)
       : [];
@@ -187,6 +213,29 @@ export function applyOperation(stateInput, operation, sender) {
     case 'ability-reward':
       if (ability?.check?.reward !== 'die') throw new Error('Habilidade inválida.');
       runtime.pendingDice = [...runtime.pendingDice, makeBonusDie(ability.name, 'any', {effectKey:`reward:${ability.id}`, sides:ability.check.sides})].slice(-4);
+      break;
+    case 'armor-adjust': runtime.armor = clamp(runtime.armor + Math.trunc(operation.delta || 0), 0, MAX_ARMOR); break;
+    case 'item-save': {
+      const items = equipmentList(character, runtime);
+      const item = storedItem(character, operation.item);
+      if (!item) throw new Error('O item precisa de um nome.');
+      const id = item.ref || item.id;
+      const index = items.findIndex(i => i.id === id);
+      if (index < 0 && items.length >= ITEM_LIMITS.count) throw new Error(`Limite de ${ITEM_LIMITS.count} itens.`);
+      if (index < 0) items.push(operation.item); else items[index] = operation.item;
+      runtime.equipment = items.map(x => storedItem(character, x)).filter(Boolean);
+      break;
+    }
+    case 'item-qty': {
+      const items = equipmentList(character, runtime);
+      const item = items.find(i => i.id === operation.itemId);
+      if (!item || item.qty === null) throw new Error('Item inválido.');
+      item.qty = clamp(item.qty + Math.trunc(operation.delta || 0), 0, ITEM_LIMITS.qty);
+      runtime.equipment = items.map(x => storedItem(character, x));
+      break;
+    }
+    case 'item-remove':
+      runtime.equipment = equipmentList(character, runtime).filter(i => i.id !== operation.itemId).map(x => storedItem(character, x));
       break;
     case 'round-reset': runtime.readiness = false; break;
     case 'impulse-spend-die': {

@@ -45,13 +45,18 @@
 //    testBonus: { value, label }            -> bonus fixo aplicado apos o teste
 //    skillStep: { pericia: passos }         -> aumento de passo permanente na pericia
 //    healBonus: N                           -> soma N nas curas
+//    reroll: { skill, below }               -> limita a pericia e o resultado do dado
+//    critStep: { skill }                    -> critico se o 2o dado for o 1o + 1
+//
+//  EQUIPAMENTOS (opcional): armor: N  e  equipment: [{ id, name, text, qty }]
+//  sao o estado INICIAL; o que for mudado na ficha fica salvo na sala.
 //
 //  DEPOIS DE EDITAR:
 //   - troque/adicione as imagens em assets/characters/ e assets/tokens/
 //   - se criar um profile novo (ex. "Bruto"), crie a pasta
 //     assets/dice/profile/bruto/ com d4,d6,d8,d10,d12,d20.png
 //     (pode copiar de outra pasta) OU reutilize um profile existente.
-//   - os presets de "PREPARACAO RAPIDA" e o rodape estao em app.js.
+//   - o rodape esta em app.js.
 // ===========================================================================
 
 export const ATTRIBUTES = {
@@ -168,6 +173,35 @@ export const CHARACTERS = {
       { id:"linha-de-tiro", name:"Linha de Tiro", text:"Quando você faz um teste de ataque com armas de fogo, pode gastar 2 PD para receber +d10 no teste.", highlights:["teste de ataque","2 PD"], boost:{ cost:2, sides:10, scope:"any", label:"NO ATAQUE COM ARMA DE FOGO" } },
       { id:"marcial", name:"Marcial", text:"Quando faz um teste de ataque, você pode gastar 4 PD para receber +d10 no teste.", highlights:["teste de ataque","4 PD"], boost:{ cost:4, sides:10, scope:"any", label:"NO PRÓXIMO ATAQUE" } }
     ]
+  },
+  arthur: {
+    id: "arthur", name: "Arthur", profile: "Executor", occupation: "Marcial", level: 6,
+    accent: "#d13b22", portrait: "./assets/characters/arthur.png", token: "./assets/tokens/arthur.png", thumbPosition:"50% 15%", portraitFit: "width", maxPV: 34, maxPD: 20, armor: 2,
+    attributes: { fisico: 8, mente: 8, emocao: 8 },
+    skills: {
+      acrobacia:s(4,"fisico"), aptidao:[s(4,"mente","Artes"), s(4,"mente","Atualidades"), s(4,"mente","Burocracia"), s(4,"mente","Exatas"), s(4,"mente","Humanas"), s(6,"mente","Tática")], atletismo:s(10,"fisico"), crime:s(4,"fisico"),
+      disciplina:s(8,"emocao"), enganacao:s(4,"emocao"), furtividade:s(4,"fisico"), intimidar:s(8,"emocao"),
+      intuicao:s(4,"emocao"), luta:s(10,"fisico"), maquinas:s(6,"mente"), medicina:s(4,"mente"),
+      ocultismo:s(4,"mente"), percepcao:s(10,"mente"), carisma:s(4,"emocao"), inspecionar:s(4,"mente"),
+      pontaria:s(8,"fisico"), sobrevivencia:s(4,"mente"), tecnologia:s(4,"mente"), vigor:s(10,"fisico")
+    },
+    abilities: [
+      { id:"atletico", name:"Atlético", text:"Aumenta seu atributo de Atletismo em um passo. Além disso, pode gastar 2 PD para rolar novamente um resultado menor que três em testes dessa perícia.", highlights:["Atletismo","um passo","2 PD"], reroll:{ cost:2, skill:"atletismo", below:3 } },
+      { id:"tecnica-letal", name:"Técnica Letal", text:"Quando fizer um teste de ataque corpo-a-corpo, você pode considerar como um crítico uma rolagem que tenha um ponto de diferença, porém a segunda rolagem deve ser maior que a primeira. Por exemplo, num teste de luta com 1d10+1d8, 7 no d10 e 8 no d8 contam como crítico; 8 e 7, nessa ordem, não.", highlights:["ataque corpo-a-corpo","crítico"], critStep:{ skill:"luta" } },
+      { id:"golpe-pesado", name:"Golpe Pesado", text:"Seus ataques corpo-a-corpo causam +2 de dano total.", highlights:["+2"] },
+      { id:"impeto", name:"Ímpeto", text:"Você possui uma barra de ímpeto com 3 espaços. Sempre que falha em um teste, você preenche um espaço na barra. Como uma ação livre, você pode gastar 1 espaço para receber +d4 em um teste, ou 3 espaços para aumentar um atributo em um passo até o fim da cena. No fim da cena, sua barra de ímpeto esvazia.", highlights:["barra de ímpeto","espaços","falha","ação livre","teste","atributo","passo"], highlightOnce:["espaços"], tracker:"impulse" },
+      { id:"marcial", name:"Marcial", text:"Pode gastar 4 PD para receber +d10 em um teste de luta corpo-a-corpo.", highlights:["4 PD","luta corpo-a-corpo"], boost:{ cost:4, sides:10, scope:"any", label:"NO ATAQUE CORPO-A-CORPO" } }
+    ],
+    equipment: [
+      { id:"marreta", name:"Marreta", text:"Ocupa 2 espaços. RA+4 Impacto." },
+      { id:"submetralhadora", name:"Submetralhadora", text:"Um espaço | RA+4 Perfuração\nRajada. Quando ataca com a arma, você pode gastar 10 munições para fazer uma rajada. Se acertar, pode rolar quantos d4 quantas vezes quiser. Sempre que rolar 2 ou mais, some o valor rolado ao dano causado. Porém, se rolar qualquer 1, seu ataque terá errado." },
+      { id:"municoes", name:"Munições", text:"", qty:20 },
+      { id:"mochila", name:"Mochila", text:"Aumenta seus espaços em +2." },
+      { id:"bandoleira", name:"Bandoleira", text:"Saca itens como ação livre. Ocupa 1 espaço." },
+      { id:"protecao-militar", name:"Proteção Militar", text:"Fornece 2 pontinhos de Armadura. Dois espaços." },
+      { id:"leitor-infravermelho", name:"Leitor Infravermelho", text:"É como uma pistola com empunhadura ergonômica, gatilho, tela digital traseira e uma lente frontal para medição de temperatura à distância.\nLê gradientes infravermelhos paranormais, como rastros deixados por silhuetas, fluxos térmicos no ar e padrões de movimento residual. Útil para se ter leituras em pontos responsáveis por dano à Membrana, mas requer interpretação.\nOcupa um espaço." },
+      { id:"estimulante-bb", name:"Estimulante BB", text:"+1 Espaço. Recupera 2d4 PD.", qty:2 }
+    ]
   }
 };
 
@@ -177,7 +211,7 @@ export function defaultRuntimeState() {
     testDt: null,
     assignments: {},
     characters: Object.fromEntries(Object.values(CHARACTERS).map(c => [c.id, {
-      pv: c.maxPV, pd: c.maxPD, impulse: 0, analysis: 0, readiness: false,
+      pv: c.maxPV, pd: c.maxPD, armor: c.armor || 0, impulse: 0, analysis: 0, readiness: false,
       pendingDice: [], stepMods: { fisico: 0, mente: 0, emocao: 0 }, updatedAt: Date.now()
     }]))
   };

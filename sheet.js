@@ -1,6 +1,6 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
 import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, normalizeRuntimeState, isAuthorized, applyOperation, validateStateSize } from './core.js';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js';
 import { rollOp2Test, reviseResult } from './roll.js';
 import { renderResultCard } from './roll-card.js';
 
@@ -9,7 +9,7 @@ const characterId = params.get('id') || 'alan';
 const character = CHARACTERS[characterId];
 const openedFromChat = params.get('from') === 'chat';
 const desktopPortraitQuery = matchMedia('(min-width: 1121px)');
-const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve(), lastRoll:null };
+const state = { role:'PLAYER', playerId:'preview', party:[], roomState:normalizeRuntimeState(null), toastTimer:null, rollTimer:null, pendingMutations:new Map(), mutationQueue:Promise.resolve(), lastRoll:null, editingItem:null, closedItems:new Set() };
 const $ = s => document.querySelector(s);
 const attrLabel = key => key==='fisico'?'Físico':key==='mente'?'Mente':'Emoção';
 
@@ -60,7 +60,7 @@ function safeMutation(operation){return sendMutation(operation).catch(error=>{to
 
 function syncPortraitAsset(){const stage=$('.portrait-stage');if(!stage||!character)return;let img=$('#portrait');if(desktopPortraitQuery.matches){if(!img){img=document.createElement('img');img.id='portrait';stage.appendChild(img)}if(img.getAttribute('src')!==character.portrait)img.src=character.portrait;img.alt=character.name}else if(img){img.remove()}}
 function renderStatic(){
-  document.documentElement.style.setProperty('--accent',character.accent);document.body.dataset.profile=character.profile.toLowerCase();
+  document.documentElement.style.setProperty('--accent',character.accent);document.body.dataset.profile=character.profile.toLowerCase();document.body.dataset.fit=character.portraitFit||"";
   $('#name').textContent=character.name;$('#preloadName').textContent=character.name;$('#profile').textContent=character.profile;$('#occupation').textContent=character.occupation;$('#level').textContent=character.level;syncPortraitAsset();
   if(openedFromChat){const close=$('#close');close.querySelector('span').textContent='VOLTAR AO CHAT'}
 }
@@ -203,7 +203,45 @@ function renderPending(){
   const mobile=$('#pendingMobile');if(mobile)mobile.innerHTML=markup;
 }
 
-function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderPending();renderRoll()}
+// O formulario fica fora de #items para nao perder o que foi digitado quando a sala atualiza.
+function renderEquipment(){
+  const rt=runtime(),query=$('#itemSearch').value.trim().toLocaleLowerCase('pt-BR');
+  $('#armorValue').textContent=rt.armor;
+  const all=equipmentList(character,rt);
+  const items=all.filter(i=>`${i.name} ${i.text}`.toLocaleLowerCase('pt-BR').includes(query));
+  $('#items').innerHTML=items.map(i=>{
+    const id=escapeHtml(i.id);
+    const qty=i.qty===null?'':`<div class="item-qty"><button type="button" data-qty="-1" data-item="${id}" aria-label="Diminuir quantidade" ${i.qty<=0?'disabled':''}>−</button><b>${i.qty}</b><button type="button" data-qty="1" data-item="${id}" aria-label="Aumentar quantidade">+</button></div>`;
+    return `<details class="item-card" data-id="${id}" ${state.closedItems.has(i.id)?'':'open'}><summary>${escapeHtml(i.name)}</summary>${qty}${i.text?`<p>${escapeHtml(i.text)}</p>`:''}<div class="item-buttons"><button type="button" data-edit="${id}">EDITAR</button><button type="button" data-remove="${id}">REMOVER</button></div></details>`;
+  }).join('')||`<p class="ability-hint">${all.length?'Nenhum item encontrado.':'Nenhum equipamento ainda.'}</p>`;
+  $('#items').querySelectorAll('details').forEach(el=>el.addEventListener('toggle',()=>state.closedItems[el.open?'delete':'add'](el.dataset.id)));
+  $('#items').querySelectorAll('[data-qty]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'item-qty',itemId:btn.dataset.item,delta:Number(btn.dataset.qty)})));
+  $('#items').querySelectorAll('[data-edit]').forEach(btn=>btn.addEventListener('click',()=>openItemForm(all.find(i=>i.id===btn.dataset.edit))));
+  $('#items').querySelectorAll('[data-remove]').forEach(btn=>btn.addEventListener('click',()=>{const item=all.find(i=>i.id===btn.dataset.remove);if(confirm(`Remover "${item.name}"?`))safeMutation({type:'item-remove',itemId:item.id})}));
+}
+function openItemForm(item=null){
+  const form=$('#itemForm');state.editingItem=item?.id||null;
+  form.elements.name.value=item?.name||'';form.elements.text.value=item?.text||'';form.elements.qty.value=item?.qty??'';
+  form.classList.remove('hidden');$('#itemNew').classList.add('hidden');form.elements.name.focus();
+}
+function closeItemForm(){state.editingItem=null;$('#itemForm').classList.add('hidden');$('#itemNew').classList.remove('hidden')}
+function setupEquipment(){
+  document.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{
+    document.querySelectorAll('[data-tab]').forEach(t=>{const on=t===tab;t.setAttribute('aria-selected',String(on));$(`#${t.dataset.tab}`).classList.toggle('hidden',!on)});
+  }));
+  document.querySelectorAll('[data-armor]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'armor-adjust',delta:Number(btn.dataset.armor)})));
+  $('#itemSearch').addEventListener('input',renderEquipment);
+  $('#itemNew').addEventListener('click',()=>openItemForm());
+  $('#itemCancel').addEventListener('click',closeItemForm);
+  $('#itemForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const f=event.target.elements;
+    const item={id:state.editingItem||`item-${Date.now().toString(36)}`,name:f.name.value,text:f.text.value,qty:f.qty.value===''?null:Number(f.qty.value)};
+    if(await safeMutation({type:'item-save',item})){closeItemForm();toast('ITEM SALVO.')}
+  });
+}
+
+function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderEquipment();renderPending();renderRoll()}
 function render(){if(!character){$('#unauthorized').textContent='Personagem inexistente.';$('#unauthorized').classList.remove('hidden');return}renderStatic();const auth=!OBR.isAvailable||isAuthorized(state.roomState,characterId,state.playerId,state.role);$('#unauthorized').classList.toggle('hidden',auth);$('#sheetBody').classList.toggle('hidden',!auth);if(auth)renderDynamic()}
 
 async function handleAbility(action){
@@ -220,10 +258,12 @@ function rollTools(){
   for(const die of result.dice){
     const buttons=[];
     if(analysis)buttons.push(`<button data-nudge="-1" data-die="${die.index}" ${die.value<=1?'disabled':''}>−1</button><button data-nudge="1" data-die="${die.index}" ${die.value>=die.sides?'disabled':''}>+1</button>`);
-    for(const a of rerolls)if(!(a.reroll.notOne&&die.value===1))buttons.push(`<button data-reroll="${escapeHtml(a.id)}" data-die="${die.index}">↻ ${escapeHtml(a.name)} · ${a.reroll.cost} PD</button>`);
+    for(const a of rerolls)if(!(a.reroll.notOne&&die.value===1)&&!(a.reroll.skill&&a.reroll.skill!==roll.skill)&&!(a.reroll.below&&die.value>=a.reroll.below))buttons.push(`<button data-reroll="${escapeHtml(a.id)}" data-die="${die.index}">↻ ${escapeHtml(a.name)} · ${a.reroll.cost} PD</button>`);
     if(buttons.length)rows.push(`<div class="roll-tool-row"><span>${escapeHtml(die.source)} · <b>${die.value}</b></span>${buttons.join('')}</div>`);
   }
+  const skillDice=result.dice.find(d=>d.kind==='skill'),attrDice=result.dice.find(d=>d.kind==='attribute');
   for(const a of character.abilities){
+    if(a.critStep?.skill===roll.skill&&!result.criticalSuccess&&skillDice.value>=6&&attrDice.value===skillDice.value+1)extras.push(`<button data-crit="${escapeHtml(a.id)}">${escapeHtml(a.name).toUpperCase()} · CRÍTICO</button>`);
     if(a.testBonus&&!roll.used.has(a.id))extras.push(`<button data-testbonus="${escapeHtml(a.id)}">${escapeHtml(a.testBonus.label)}</button>`);
   }
   if(roll.check?.check.reward==='die'&&result.success&&!roll.used.has('reward'))extras.push(`<button data-reward>PEGAR +d${roll.check.check.sides} DE BÔNUS</button>`);
@@ -243,6 +283,7 @@ function renderRoll(){
   el.querySelectorAll('[data-nudge]').forEach(btn=>btn.addEventListener('click',()=>nudgeDie(Number(btn.dataset.die),Number(btn.dataset.nudge))));
   el.querySelectorAll('[data-reroll]').forEach(btn=>btn.addEventListener('click',()=>rerollDie(Number(btn.dataset.die),btn.dataset.reroll)));
   el.querySelectorAll('[data-testbonus]').forEach(btn=>btn.addEventListener('click',()=>addTestBonus(btn.dataset.testbonus)));
+  el.querySelector('[data-crit]')?.addEventListener('click',event=>{const id=event.target.dataset.crit;changeRoll(null,{critical:true,note:character.abilities.find(a=>a.id===id).name.toUpperCase()},id)});
   el.querySelector('[data-reward]')?.addEventListener('click',takeReward);
   // some sozinho so quando nao ha nada para decidir
   clearTimeout(state.rollTimer);if(!tools)state.rollTimer=setTimeout(closeRoll,9000);
@@ -303,7 +344,7 @@ async function rollSkill(key,idx=0,check=null){
   const dice=[{sides:attrSides,source:attrLabel(attr),kind:'attribute'},{sides:skillDie(key,skill),source:skillLabel,kind:'skill'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
   const label=check?`${check.name} · ${skillLabel}`:`${skillLabel} + ${attrLabel(attr)}`;
   const result=withHeal(rollOp2Test({dice,dt:check?check.check.dt:state.roomState.testDt,label}),check);
-  state.lastRoll={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,result,check,used:new Set(),busy:false};
+  state.lastRoll={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,skill:key,result,check,used:new Set(),busy:false};
   renderRoll();
   publishRoll();
   const consumedIds=eligible.map(d=>d.id);
@@ -332,6 +373,7 @@ async function closeSheet(){if(!OBR.isAvailable){history.back();return}try{await
 async function setup(){
   desktopPortraitQuery.addEventListener?.('change',syncPortraitAsset);
   $('#close').addEventListener('click',closeSheet);
+  setupEquipment();
   document.querySelectorAll('[data-res]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'adjust-resource',resource:btn.dataset.res,delta:Number(btn.dataset.delta)})));
   renderStatic();setPreloadProgress(18);
   await Promise.all([document.fonts?.ready||Promise.resolve(),preloadCharacterAssets()]);setPreloadProgress(72);

@@ -167,42 +167,6 @@ button {
   padding: 7px 14px 8px;
   clip-path: polygon(0 10%,95% 0,100% 85%,4% 100%);
 }
-.prep-section {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.prep-section .section-title {
-  margin-bottom: 0;
-}
-.presets {
-  display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: 10px;
-}
-.preset {
-  min-height: 92px;
-  border: 1px solid #3b3732;
-  background: linear-gradient(180deg,#101010,#0b0b0b);
-  padding: 14px 15px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 7px;
-}
-.preset b {
-  font-family: var(--font-button);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.preset span {
-  font-family: var(--font-body);
-  font-size: 14px;
-  color: #b7b0a6;
-  line-height: 1.4;
-}
 .help-card {
   min-height: 92px;
   border: 1px solid var(--line);
@@ -657,9 +621,6 @@ button {
   .close-chat {
     height: 34px;
   }
-  .presets {
-    grid-template-columns: 1fr;
-  }
   .character-card {
     grid-template-columns: 96px minmax(0,1fr);
     gap: 12px;
@@ -715,7 +676,7 @@ button {
   font-family: var(--font-display);
   font-weight: 400;
 }
-.section-title span,.preset b,.help-card strong,.role-badge,.stat span,.mini-tag,.gm-assignment-label>span {
+.section-title span,.help-card strong,.role-badge,.stat span,.mini-tag,.gm-assignment-label>span {
   font-family: var(--font-heading);
   font-weight: 600;
 }
@@ -723,7 +684,7 @@ button {
   font-family: var(--font-heading);
   font-weight: 500;
 }
-.preset span,.help-card p,.footnote {
+.help-card p,.footnote {
   font-family: var(--font-body);
   font-weight: 300;
 }
