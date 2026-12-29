@@ -1,10 +1,11 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.6.0';
-import {rollOp2Test,rollSimple} from './roll.js?v=1.6.0';
-import {renderResultCard} from './roll-card.js?v=1.6.0';
-import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.6.0';
-import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.6.0';
-import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.6.0';
+import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.7.0';
+import {rollOp2Test,rollSimple} from './roll.js?v=1.7.0';
+import {renderResultCard} from './roll-card.js?v=1.7.0';
+import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.7.0';
+import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.7.0';
+import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.7.0';
+import {clearHiddenRolls,gmRollsArePublic,gmRollsLabel,hiddenRolls,onGmRollsChange,publishRollEntry,removeHiddenRoll,setGmRollsPublic} from '../gm-rolls.js?v=1.7.0';
 
 const $=s=>document.querySelector(s);
 // Onde a extensao de Fichas esta hospedada (Pages deste repo, raiz).
@@ -40,7 +41,9 @@ function setTheme(){
   $('#closePanel')?.classList.toggle('hidden',!IS_PANEL);
   $('#maximizePanel')?.classList.toggle('hidden',!IS_PANEL);
   renderDtControl();
+  renderRollVisibility();
 }
+function renderRollVisibility(){const button=$('#gmRolls');button.classList.toggle('hidden',state.role!=='GM');button.classList.toggle('public',gmRollsArePublic());button.textContent=gmRollsLabel()}
 function toast(text){const el=$('#toast');el.textContent=text;el.classList.remove('hidden');clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>el.classList.add('hidden'),2800)}
 function setMaximizeState(expanded){
   const button=$('#maximizePanel');
@@ -68,15 +71,20 @@ function closePanel(){
 }
 function canDelete(e){return state.role==='GM'||e.authorId===state.playerId}
 
+const hiddenTag=e=>e.hidden?'<div class="hidden-tag">SÓ VOCÊ VÊ</div>':'';
 function resultCard(e){
   const action=canDelete(e)?`<button class="delete" data-delete="${escapeHtml(e.id)}" title="Apagar" aria-label="Apagar rolagem">×</button>`:'';
-  return renderResultCard({result:e.result||{},authorName:e.authorName,accent:e.accent||'#c6442b',createdAt:e.createdAt,actionHtml:action});
+  return hiddenTag(e)+renderResultCard({result:e.result||{},authorName:e.authorName,accent:e.accent||'#c6442b',createdAt:e.createdAt,actionHtml:action});
 }
-function simpleRollCard(e){const r=e.roll||{};const del=canDelete(e)?`<button class="delete" data-delete="${escapeHtml(e.id)}" title="Apagar">×</button>`:'';return `<article class="result-card neutral" style="--msg-accent:${e.accent||'#c6442b'}"><div class="result-head"><div><div class="result-author">${escapeHtml(e.authorName)}</div><div class="result-title">${escapeHtml(r.label||'Rolagem livre')}</div></div><div class="result-time"><span>${relativeTime(e.createdAt)}</span>${del}</div></div><div class="simple-roll-values">${(r.values||[]).map(v=>`<span class="simple-die">${dieImg(r.sides)}<strong>${v}</strong></span>`).join('')}</div><div class="free-result"><span>RESULTADO</span><strong>${r.total??0}</strong></div></article>`}
+function simpleRollCard(e){const r=e.roll||{};const del=canDelete(e)?`<button class="delete" data-delete="${escapeHtml(e.id)}" title="Apagar">×</button>`:'';return hiddenTag(e)+`<article class="result-card neutral" style="--msg-accent:${e.accent||'#c6442b'}"><div class="result-head"><div><div class="result-author">${escapeHtml(e.authorName)}</div><div class="result-title">${escapeHtml(r.label||'Rolagem livre')}</div></div><div class="result-time"><span>${relativeTime(e.createdAt)}</span>${del}</div></div><div class="simple-roll-values">${(r.values||[]).map(v=>`<span class="simple-die">${dieImg(r.sides)}<strong>${v}</strong></span>`).join('')}</div><div class="free-result"><span>RESULTADO</span><strong>${r.total??0}</strong></div></article>`}
 function renderFeed(){const feed=$('#feed');if(!state.entries.length){feed.innerHTML='<div class="empty-feed">A investigação ainda não começou.</div>';return}feed.innerHTML=state.entries.map(e=>{if(e.type==='message'){const del=canDelete(e)?`<button class="delete" data-delete="${escapeHtml(e.id)}" title="Apagar">×</button>`:'';return `<article class="message" style="--msg-accent:${e.accent||'#c6442b'}"><div class="message-head"><span class="author">${escapeHtml(e.authorName)}</span><span class="time"><span>${relativeTime(e.createdAt)}</span>${del}</span></div><div class="message-text">${escapeHtml(e.text)}</div></article>`}if(e.type==='simple-roll')return simpleRollCard(e);return resultCard(e)}).join('');feed.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>deleteEntry(btn.dataset.delete)));feed.scrollTop=feed.scrollHeight}
 function mergeAndRender(entries){state.entries=mergeEntries(state.entries,entries);renderFeed()}
-function sendEntry(entry){mergeAndRender([entry]);if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'submit',entry},{destination:'ALL'}).catch(()=>toast('Não foi possível sincronizar a mensagem.'))}
-function deleteEntry(id){state.entries=state.entries.filter(e=>e.id!==id);renderFeed();if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'delete',entryId:id},{destination:'ALL'}).catch(()=>{})}
+function sendEntry(entry){
+  const failed=()=>toast('Não foi possível sincronizar a mensagem.');
+  if(entry.type!=='message'){const roll=publishRollEntry(OBR,CHAT_CHANNEL,entry,state.role==='GM');mergeAndRender([roll.entry]);roll.sent.catch(failed);return}
+  mergeAndRender([entry]);if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'submit',entry},{destination:'ALL'}).catch(failed);
+}
+function deleteEntry(id){const hidden=state.entries.find(e=>e.id===id)?.hidden;if(hidden)removeHiddenRoll(id);state.entries=state.entries.filter(e=>e.id!==id);renderFeed();if(!hidden&&OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'delete',entryId:id},{destination:'ALL'}).catch(()=>{})}
 function updateComposerState(){const input=$('#message'),button=$('#sendMessage');if(!input||!button)return;button.disabled=input.value.trim().length===0}
 function submitMessage({allowRollCommand=true}={}){const input=$('#message'),text=input.value.trim();if(!text){updateComposerState();return}const command=allowRollCommand?text.match(/^\/r\s+(\d+)d(\d+)([+-]\d+)?$/i):null;if(command){const count=Math.max(1,Math.min(12,Number(command[1])||1)),sides=Number(command[2]),bonus=Number(command[3]||0);if(DIE_SIDES.includes(sides)){const roll=rollSimple({count,sides,bonus,label:'Rolagem livre'});sendEntry({id:makeId(),type:'simple-roll',createdAt:Date.now(),authorId:state.playerId,authorName:authorDisplay(),accent:getAccent(),roll});input.value='';updateComposerState();return}}sendEntry({id:makeId(),type:'message',createdAt:Date.now(),authorId:state.playerId,authorName:authorDisplay(),accent:getAccent(),text:text.slice(0,MAX_MESSAGE_LENGTH)});input.value='';updateComposerState()}
 
@@ -148,9 +156,9 @@ async function openSheet(){
     await OBR.modal.open({id:SHEET_MODAL,url:`${SHEETS_BASE_URL}/sheet.html?id=${encodeURIComponent(id)}&from=chat`,fullScreen:true});
   }catch(e){console.error(e);toast('Não foi possível abrir a ficha.')}
 }
-async function clearHistory(){if(state.role!=='GM')return;const ok=confirm('Limpar todo o histórico do Chat? Mensagens e rolagens serão apagadas para todos os jogadores.');if(!ok)return;if(!OBR.isAvailable){state.entries=[];renderFeed();toast('Histórico limpo.');return}try{await OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'clear-history'},{destination:'ALL'});}catch(e){console.error(e);toast('Não foi possível limpar o histórico.')}}
+async function clearHistory(){if(state.role!=='GM')return;const ok=confirm('Limpar todo o histórico do Chat? Mensagens e rolagens serão apagadas para todos os jogadores.');if(!ok)return;if(!OBR.isAvailable){clearHiddenRolls();state.entries=[];renderFeed();toast('Histórico limpo.');return}try{await OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'clear-history'},{destination:'ALL'});}catch(e){console.error(e);toast('Não foi possível limpar o histórico.')}}
 async function requestHistory(){if(state.historyRequested)return;state.historyRequested=true;const requestId=makeId();state.historyParts.set(requestId,{parts:[],total:null});await OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'request-history',requestId},{destination:'ALL'}).catch(()=>{state.historyRequested=false;state.historyParts.delete(requestId)})}
-function onChatEvent(event){const d=event.data||{};if(d.type==='persisted-entry'&&d.entry){mergeAndRender([d.entry]);return}if(d.type==='deleted'&&d.entryId){state.entries=state.entries.filter(e=>e.id!==d.entryId);renderFeed();return}if(d.type==='history-cleared'){state.entries=[];state.historyParts.clear();renderFeed();toast('Histórico limpo.');return}if(d.type==='history-part'&&d.targetConnectionId===state.connectionId){let bag=state.historyParts.get(d.requestId);if(!bag){bag={parts:[],total:d.total};state.historyParts.set(d.requestId,bag)}bag.total=d.total;bag.parts[d.index]=d.entries||[];if(bag.parts.filter(Boolean).length===bag.total){mergeAndRender(bag.parts.flat());state.historyParts.delete(d.requestId)}}}
+function onChatEvent(event){const d=event.data||{};if(d.type==='hidden-entry'&&d.entry){if(state.role==='GM'&&event.connectionId===state.connectionId)mergeAndRender([d.entry]);return}if(d.type==='persisted-entry'&&d.entry){mergeAndRender([d.entry]);return}if(d.type==='deleted'&&d.entryId){state.entries=state.entries.filter(e=>e.id!==d.entryId);renderFeed();return}if(d.type==='history-cleared'){if(state.role==='GM')clearHiddenRolls();state.entries=[];state.historyParts.clear();renderFeed();toast('Histórico limpo.');return}if(d.type==='history-part'&&d.targetConnectionId===state.connectionId){let bag=state.historyParts.get(d.requestId);if(!bag){bag={parts:[],total:d.total};state.historyParts.set(d.requestId,bag)}bag.total=d.total;bag.parts[d.index]=d.entries||[];if(bag.parts.filter(Boolean).length===bag.total){mergeAndRender(bag.parts.flat());state.historyParts.delete(d.requestId)}}}
 async function setup(){
   renderDiceTray();renderFeed();updateComposerState();
   $('#message').addEventListener('input',updateComposerState);
@@ -160,7 +168,8 @@ async function setup(){
   $('#openSheet').addEventListener('click',openSheet);$('#clearHistory').addEventListener('click',clearHistory);$('#maximizePanel').addEventListener('click',toggleMaximize);$('#closePanel').addEventListener('click',closePanel);
   $('#dtInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commitDt();e.currentTarget.blur()}if(e.key==='Escape'){e.currentTarget.value=state.roomState.testDt??'';e.currentTarget.blur()}});
   $('#dtInput').addEventListener('blur',commitDt);$('#clearDt').addEventListener('click',()=>{setRoomDt(null);$('#dtInput').value=''});
-  if(!OBR.isAvailable){$('#loading').classList.add('hidden');state.role='GM';setTheme();return}
+  $('#gmRolls').addEventListener('click',()=>{setGmRollsPublic(!gmRollsArePublic());renderRollVisibility()});onGmRollsChange(renderRollVisibility);
+  if(!OBR.isAvailable){$('#loading').classList.add('hidden');state.role='GM';setTheme();mergeAndRender(hiddenRolls());return}
 
   await new Promise(r=>OBR.onReady(r));
   if(IS_PANEL){
@@ -181,13 +190,14 @@ async function setup(){
   state.roomState=normalizeRuntimeState(meta[ROOM_STATE_KEY]);
   if(Array.isArray(meta[RECENT_KEY]?.entries))mergeAndRender(meta[RECENT_KEY].entries);
   setTheme();
+  if(state.role==='GM')mergeAndRender(hiddenRolls());
 
   OBR.broadcast.onMessage(CHAT_CHANNEL,onChatEvent);
   OBR.broadcast.onMessage(SYNC_CHANNEL,onSharedSync);
   OBR.room.onMetadataChange(nextMeta=>{
     if(nextMeta[ROOM_STATE_KEY]){state.roomState=normalizeRuntimeState(nextMeta[ROOM_STATE_KEY]);setTheme()}
     if(Array.isArray(nextMeta[RECENT_KEY]?.entries)){
-      if(nextMeta[RECENT_KEY].entries.length===0&&state.entries.length){state.entries=[];renderFeed()}
+      if(nextMeta[RECENT_KEY].entries.length===0&&state.entries.some(e=>!e.hidden)){state.entries=state.entries.filter(e=>e.hidden);renderFeed()}
       else mergeAndRender(nextMeta[RECENT_KEY].entries)
     }
   });

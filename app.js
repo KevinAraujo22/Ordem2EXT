@@ -1,7 +1,8 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, stepDie } from './characters.js?v=1.6.0';
-import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js?v=1.6.0';
-import { mountMonsters } from './monsters.js?v=1.6.0';
+import { CHARACTERS, stepDie } from './characters.js?v=1.7.0';
+import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId, CHAT_CHANNEL } from './core.js?v=1.7.0';
+import { mountMonsters } from './monsters.js?v=1.7.0';
+import { publishRollEntry } from './gm-rolls.js?v=1.7.0';
 
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');
@@ -70,10 +71,14 @@ function renderPlayer(){
 
 // A aba de monstros tem seu próprio container: atualizações da sala não apagam o formulário aberto.
 let monstersMounted=false;
+function publishMonsterRoll(rolled){
+  const entry={id:`monster-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`,createdAt:Date.now(),authorId:state.playerId,authorName:'Mestre',accent:'#7757c8',...rolled};
+  publishRollEntry(OBR,CHAT_CHANNEL,entry,state.role==='GM').sent.catch(()=>showNotice('NÃO FOI POSSÍVEL ENVIAR A ROLAGEM AO CHAT.'));
+}
 function setupMonsters(){
   if(monstersMounted||state.role!=='GM')return;monstersMounted=true;
   const tabs=document.querySelector('#tabs'),monsters=document.querySelector('#monsters');
-  mountMonsters(monsters,showNotice);tabs.classList.remove('hidden');
+  mountMonsters(monsters,{notify:showNotice,getDt:()=>state.roomState.testDt,publish:publishMonsterRoll});tabs.classList.remove('hidden');
   tabs.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{tabs.querySelectorAll('[data-tab]').forEach(other=>{other.setAttribute('aria-selected',String(other===tab));document.getElementById(other.dataset.tab).classList.toggle('hidden',other!==tab)})}));
 }
 

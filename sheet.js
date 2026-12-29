@@ -1,8 +1,9 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.6.0';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.6.0';
-import { rollOp2Test, reviseResult } from './roll.js?v=1.6.0';
-import { renderResultCard } from './roll-card.js?v=1.6.0';
+import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.7.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.7.0';
+import { rollOp2Test, reviseResult } from './roll.js?v=1.7.0';
+import { publishRollEntry } from './gm-rolls.js?v=1.7.0';
+import { renderResultCard } from './roll-card.js?v=1.7.0';
 
 const params = new URLSearchParams(location.search);
 const characterId = params.get('id') || 'alan';
@@ -177,8 +178,12 @@ function abilityActions(ability){
   return '';
 }
 
+const openAttr=key=>`data-key="${escapeHtml(key)}" ${state.closedItems.has(key)?'':'open'}`;
+function trackOpen(root){root.querySelectorAll('details[data-key]').forEach(el=>el.addEventListener('toggle',()=>state.closedItems[el.open?'delete':'add'](el.dataset.key)))}
+
 function renderAbilities(){
-  $('#abilities').innerHTML=character.abilities.map(a=>{const cost=abilityCost(a);return `<article class="ability-card ability-${escapeHtml(a.id)}"><div class="ability-title"><h2>${escapeHtml(a.name)}</h2>${cost?`<span class="ability-cost">${cost}</span>`:''}</div><p>${formatAbilityText(a)}</p>${abilityActions(a)}</article>`}).join('');
+  $('#abilities').innerHTML=character.abilities.map(a=>{const cost=abilityCost(a);return `<details class="ability-card ability-${escapeHtml(a.id)}" ${openAttr('ability:'+a.id)}><summary class="ability-title"><h2>${escapeHtml(a.name)}</h2>${cost?`<span class="ability-cost">${cost}</span>`:''}</summary><p>${formatAbilityText(a)}</p>${abilityActions(a)}</details>`}).join('');
+  trackOpen($('#abilities'));
   $('#abilities').querySelectorAll('[data-action]').forEach(btn=>btn.addEventListener('click',()=>handleAbility(btn.dataset.action)));
   $('#abilities').querySelectorAll('[data-impulse]').forEach(btn=>btn.addEventListener('click',()=>{const n=Number(btn.dataset.impulse);const current=runtime().impulse;safeMutation({type:'impulse-set',value:current>=n?n-1:n})}));
   $('#abilities').querySelectorAll('[data-impulse-three]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'impulse-spend-three',attribute:btn.dataset.impulseThree})));
@@ -261,7 +266,8 @@ function renderRelations(){
 // Mesmo visual das habilidades; o formulario fica fora da lista para nao perder o que foi digitado.
 function renderRituals(){
   const rituals=runtime().rituals||[];
-  $('#ritualList').innerHTML=rituals.map(r=>{const id=escapeHtml(r.id);return `<article class="ability-card"><div class="ability-title"><h2>${escapeHtml(r.name)}</h2></div><p>${formatAbilityText(r)}</p><div class="item-buttons"><button type="button" data-ritual-edit="${id}">EDITAR</button><button type="button" data-ritual-remove="${id}">REMOVER</button></div></article>`}).join('')||'<p class="ability-hint">Nenhum ritual ainda.</p>';
+  $('#ritualList').innerHTML=rituals.map(r=>{const id=escapeHtml(r.id);return `<details class="ability-card" ${openAttr('ritual:'+r.id)}><summary class="ability-title"><h2>${escapeHtml(r.name)}</h2></summary><p>${formatAbilityText(r)}</p><div class="item-buttons"><button type="button" data-ritual-edit="${id}">EDITAR</button><button type="button" data-ritual-remove="${id}">REMOVER</button></div></details>`}).join('')||'<p class="ability-hint">Nenhum ritual ainda.</p>';
+  trackOpen($('#ritualList'));
   $('#ritualList').querySelectorAll('[data-ritual-edit]').forEach(btn=>btn.addEventListener('click',()=>openRitualForm(rituals.find(r=>r.id===btn.dataset.ritualEdit))));
   $('#ritualList').querySelectorAll('[data-ritual-remove]').forEach(btn=>btn.addEventListener('click',()=>{const ritual=rituals.find(r=>r.id===btn.dataset.ritualRemove);if(confirm(`Remover "${ritual.name}"?`))safeMutation({type:'ritual-remove',ritualId:ritual.id})}));
 }
@@ -339,7 +345,7 @@ function withHeal(result,check){
 function publishRoll(){
   const roll=state.lastRoll;
   const entry={id:roll.id,type:'test',createdAt:roll.result.createdAt,authorId:state.playerId,authorName:character.name,characterId:character.id,accent:character.accent,result:roll.result};
-  if(OBR.isAvailable)OBR.broadcast.sendMessage(CHAT_CHANNEL,{type:'submit',entry},{destination:'ALL'}).catch(()=>{});
+  publishRollEntry(OBR,CHAT_CHANNEL,entry,state.role==='GM').sent.catch(()=>{});
 }
 // trava enquanto a mudanca e confirmada, para um clique duplo nao gastar duas vezes
 async function changeRoll(operation,change,usedKey){

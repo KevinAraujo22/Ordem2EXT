@@ -1,5 +1,5 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.6.0';
+import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.7.0';
 
 const pending=new Map();
 let listening=false;

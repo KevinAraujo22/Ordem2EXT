@@ -661,3 +661,8 @@ html[data-surface="panel"] .chat-column {
   .send-message,.primary { font-size:11px; }
   .bonus-field { padding:0 6px; gap:3px; }
 }
+
+.gm-rolls { width: 100%; margin-bottom: 8px; padding: 7px; border: 1px solid #4a4641; background: #0b0b0b; color: #c5beb4; font-family: var(--font-heading); font-size: 11px; cursor: pointer; }
+.gm-rolls.public { border-color: #d13b22; color: #fff; }
+.gm-rolls.hidden { display: none; }
+.hidden-tag { margin: 0 0 -4px; font-family: var(--font-heading); font-size: 10px; color: #8d877e; text-align: right; }

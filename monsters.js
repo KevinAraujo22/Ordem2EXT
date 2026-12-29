@@ -1,5 +1,9 @@
 // Fichas de monstro do mestre. Ficam só no navegador dele (localStorage):
 // jogadores não têm acesso e não ocupam o espaço limitado da sala.
+import {rollOp2Test,rollSimple} from './roll.js?v=1.7.0';
+import {resultState} from './roll-card.js?v=1.7.0';
+import {gmRollsArePublic,gmRollsLabel,onGmRollsChange,setGmRollsPublic} from './gm-rolls.js?v=1.7.0';
+
 const STORAGE_KEY='io.github.kevinaraujo22.ordem2ext/monsters-v1';
 const DICE=[4,6,8,10,12,20];
 const ATTRIBUTES=[['fisico','FÍSICO'],['mente','MENTE'],['emocao','EMOÇÃO']];
@@ -28,20 +32,51 @@ function normalize(raw={}){
 }
 
 const dieImg=sides=>`<img class="die-asset text-die" src="./assets/dice/d${sides}.png" alt="d${sides}" />`;
-// Troca "d8", "+d6" ou "2d10" escritos no texto pelos ícones dos dados.
-function formatText(value){
-  return escapeHtml(value).replace(/(?<![\p{L}\d])(\d{0,2})d(4|6|8|10|12|20)(?![\p{L}\d])/giu,(all,count,sides)=>{
-    const n=Number(count||1);
-    if(n<1)return all;
-    return n<=2?dieImg(sides).repeat(n):`${n}${dieImg(sides)}`;
-  });
+const TERM='\\d{0,2}d(?:4|6|8|10|12|20)';
+const EXPRESSION=new RegExp(`(?<![\\p{L}\\d])${TERM}(?:\\s*\\+\\s*${TERM})*(?:\\s*[+-]\\s*\\d+(?![\\dd]))?(?![\\p{L}\\d])`,'giu');
+
+const icons=(count,sides)=>{const n=Number(count||1);return n<=2?dieImg(sides).repeat(Math.max(1,n)):`${n}${dieImg(sides)}`};
+const diceIcons=value=>value.replace(/(\d{0,2})d(4|6|8|10|12|20)/gi,(all,count,sides)=>icons(count,sides));
+
+// "d10+d10" é um teste (soma os 3 maiores); "5d12+2" soma tudo.
+export function rollExpression(expression,label,dt=null){
+  const bonus=Number(expression.replace(/\s/g,'').match(/[+-]\d+$/)?.[0]||0);
+  const terms=[...expression.matchAll(/(\d{0,2})d(4|6|8|10|12|20)/gi)].map(m=>({count:Math.max(1,Number(m[1]||1)),explicit:Boolean(m[1]),sides:Number(m[2])}));
+  const total=terms.reduce((n,t)=>n+t.count,0);
+  const isTest=terms.length>1&&total<=4&&(terms.every(t=>!t.explicit)||new Set(terms.map(t=>t.sides)).size>1);
+  if(isTest){
+    const dice=terms.flatMap(t=>Array.from({length:t.count},()=>({sides:t.sides,source:`d${t.sides}`,kind:'free'})));
+    return {type:'test',result:rollOp2Test({dice,bonus,dt,label})};
+  }
+  if(new Set(terms.map(t=>t.sides)).size===1&&total<=12)return {type:'simple-roll',roll:rollSimple({sides:terms[0].sides,count:total,bonus,label})};
+  return null;
 }
 
-export function mountMonsters(root,notify){
+// Os dados escritos no texto viram botões que rolam a expressão inteira.
+function formatText(value,label){
+  return escapeHtml(value).replace(EXPRESSION,expression=>rollExpression(expression,label)
+    ?`<button type="button" class="roll-inline" data-act="roll" data-expr="${expression}" data-label="${escapeHtml(label)}" title="Rolar ${expression}">${diceIcons(expression)}</button>`
+    :diceIcons(expression));
+}
+
+// Atributo usado em cada perícia; "Nome d8 (mente)" troca o padrão.
+const SKILL_ATTRIBUTE={mente:['aptidao','inspecionar','maquinas','medicina','ocultismo','percepcao','sobrevivencia','tecnologia'],emocao:['carisma','disciplina','enganacao','intimidar','intuicao']};
+const plain=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+export function parseSkill(value){
+  const match=value.trim().match(/^(.*?\p{L}.*?)[\s:]+d(4|6|8|10|12|20)\s*(?:\(\s*(f[ií]sico|mente|emo[cç][aã]o)\s*\))?$/iu);
+  if(!match)return null;
+  const name=match[1].trim();
+  const attribute=match[3]?plain(match[3]):Object.keys(SKILL_ATTRIBUTE).find(key=>SKILL_ATTRIBUTE[key].includes(plain(name)))||'fisico';
+  return {name,die:Number(match[2]),attribute};
+}
+
+export function mountMonsters(root,{notify,publish,getDt=()=>null}){
   let monsters=[];
   let editing=null; // cópia da ficha no formulário
   let backupOpen=false;
   const open=new Set();
+  const closed=new Set(); // habilidades e ações recolhidas
+  let last=null; // última rolagem mostrada
 
   try{monsters=(JSON.parse(localStorage.getItem(STORAGE_KEY))||[]).map(normalize)}catch{notify('NÃO FOI POSSÍVEL LER OS MONSTROS SALVOS.')}
 
@@ -53,13 +88,14 @@ export function mountMonsters(root,notify){
   function card(m){
     const id=escapeHtml(m.id),isOpen=open.has(m.id);
     const attrs=ATTRIBUTES.map(([key,label])=>`<div class="stat"><span>${label}</span><strong class="stat-die">${dieImg(m.attributes[key])}</strong></div>`).join('');
-    const lists=LISTS.map(([key,title])=>m[key].length?`<h3>${title}</h3>${m[key].map(e=>`<p class="monster-entry">${e.name?`<b>${escapeHtml(e.name)}.</b> `:''}${formatText(e.text)}</p>`).join('')}`:'').join('');
+    const lists=LISTS.map(([key,title,label])=>m[key].length?`<h3>${title}</h3>${m[key].map((e,index)=>{const entry=`${m.id}:${key}:${index}`;return `<details class="monster-entry" data-entry-key="${escapeHtml(entry)}" ${closed.has(entry)?'':'open'}><summary>${escapeHtml(e.name||label)}</summary>${e.text?`<p>${formatText(e.text,`${m.name} · ${e.name||label}`)}</p>`:''}</details>`}).join('')}`:'').join('');
+    const skills=m.skills.split(/[,;\n]/).map(part=>{const skill=parseSkill(part);return skill?`<button type="button" class="monster-skill" data-act="skill" data-skill="${escapeHtml(part.trim())}" title="Rolar ${escapeHtml(skill.name)}">${escapeHtml(skill.name)} ${dieImg(skill.die)}</button>`:part.trim()?`<span>${escapeHtml(part.trim())}</span>`:''}).join('');
     return `<article class="monster-card ${m.pv===0?'down':''}" data-id="${id}">
       <button type="button" class="monster-head" data-act="toggle" aria-expanded="${isOpen}"><span class="monster-name">${escapeHtml(m.name)}</span>${m.tags?`<span class="monster-tags">${escapeHtml(m.tags)}</span>`:''}<span class="monster-chevron">${isOpen?'▲':'▼'}</span></button>
       <div class="monster-pv"><span class="mini-tag">PV</span><button type="button" data-act="pv" data-delta="-5">−5</button><button type="button" data-act="pv" data-delta="-1">−1</button><input type="number" data-pv min="0" max="${m.maxPV}" value="${m.pv}" aria-label="PV atual de ${escapeHtml(m.name)}" /><span class="monster-max">/ ${m.maxPV}</span><button type="button" data-act="pv" data-delta="1">+1</button><button type="button" data-act="pv" data-delta="5">+5</button></div>
       ${isOpen?`<div class="monster-body">
         <div class="stats">${attrs}</div>
-        ${m.skills?`<p class="monster-skills">${formatText(m.skills)}</p>`:''}
+        ${skills?`<div class="monster-skills">${skills}</div>`:''}
         ${m.reduction?`<p class="monster-reduction">REDUÇÃO DE DANO ${m.reduction}</p>`:''}
         ${lists}
         <div class="monster-buttons"><button type="button" data-act="edit">EDITAR</button><button type="button" data-act="copy">DUPLICAR</button><button type="button" data-act="remove">REMOVER</button></div>
@@ -79,16 +115,32 @@ export function mountMonsters(root,notify){
       <div class="monster-row three">${attrs}</div>
       <label>PERÍCIAS<input type="text" name="skills" maxlength="200" placeholder="Atletismo d10, Luta d10" value="${escapeHtml(m.skills)}" /></label>
       ${lists}
-      <p class="monster-hint">Dados escritos como d8 ou 2d6 viram ícones.</p>
+      <p class="monster-hint">Perícias: escreva como Luta d10 (ou Luta d10 (mente) para trocar o atributo). No texto, dados como d20, d10+d10 ou 5d12 viram botões de rolagem.</p>
       <div class="monster-buttons"><button type="submit">SALVAR</button><button type="button" data-act="cancel">CANCELAR</button></div>
     </form>`;
   }
 
+  function rollBox(){
+    if(!last)return '';
+    const data=last.type==='test'?last.result:last.roll;
+    const dice=last.type==='test'?data.dice.map(d=>({sides:d.sides,value:d.value,off:!data.selectedIndexes.includes(d.index)})):data.values.map(value=>({sides:data.sides,value,off:false}));
+    const status=last.type==='test'?resultState(data)[0]:'';
+    return `<div class="monster-roll"><div class="monster-roll-head"><span>${escapeHtml(data.label)}</span><button type="button" data-act="close-roll" aria-label="Fechar resultado">×</button></div><div class="monster-roll-dice">${dice.map(d=>`<span class="${d.off?'off':''}">${dieImg(d.sides)}<b>${d.value}</b></span>`).join('')}${data.bonus?`<span>${data.bonus>0?'+':''}${data.bonus}</span>`:''}<strong>${data.total}</strong></div>${status?`<small>${status}</small>`:''}<small>${last.hidden?'Só você vê':'Visível aos jogadores'}</small></div>`;
+  }
+
+  function roll(rolled){
+    if(!rolled)return;
+    last={...rolled,hidden:!gmRollsArePublic()};
+    publish(rolled);
+    render();
+  }
+
   function render(){
     if(editing){root.innerHTML=form(editing);return}
-    root.innerHTML=`<button type="button" class="primary-open monster-new" data-act="new">+ NOVO MONSTRO</button>
+    root.innerHTML=`<button type="button" class="monster-visibility ${gmRollsArePublic()?'public':''}" data-act="visibility">${gmRollsLabel()}</button><button type="button" class="primary-open monster-new" data-act="new">+ NOVO MONSTRO</button>
       <div class="roster">${monsters.map(card).join('')||'<div class="help-card"><p>Nenhum monstro ainda.</p></div>'}</div>
-      <div class="monster-backup"><button type="button" data-act="backup">BACKUP ${backupOpen?'▲':'▼'}</button>${backupOpen?`<p class="monster-hint">Os monstros ficam só neste navegador. Para guardar ou levar para outro, copie o texto abaixo. Para restaurar, cole um backup e clique em IMPORTAR.</p><textarea rows="5" spellcheck="false" aria-label="Backup dos monstros">${escapeHtml(monsters.length?JSON.stringify(monsters):'')}</textarea><button type="button" data-act="import">IMPORTAR</button>`:''}</div>`;
+      <div class="monster-backup"><button type="button" data-act="backup">BACKUP ${backupOpen?'▲':'▼'}</button>${backupOpen?`<p class="monster-hint">Os monstros ficam só neste navegador. Para guardar ou levar para outro, copie o texto abaixo. Para restaurar, cole um backup e clique em IMPORTAR.</p><textarea rows="5" spellcheck="false" aria-label="Backup dos monstros">${escapeHtml(monsters.length?JSON.stringify(monsters):'')}</textarea><button type="button" data-act="import">IMPORTAR</button>`:''}</div>${rollBox()}`;
+    root.querySelectorAll('[data-entry-key]').forEach(el=>el.addEventListener('toggle',()=>closed[el.open?'delete':'add'](el.dataset.entryKey)));
   }
 
   function readForm(formEl){
@@ -130,6 +182,15 @@ export function mountMonsters(root,notify){
     }
     if(act==='drop-entry'){button.closest('[data-entry]').remove();return}
     if(act==='cancel'){editing=null;return render()}
+    if(act==='visibility'){setGmRollsPublic(!gmRollsArePublic());return render()}
+    if(act==='close-roll'){last=null;return render()}
+    if(act==='roll')return roll(rollExpression(button.dataset.expr,button.dataset.label,getDt()));
+    if(act==='skill'){
+      const skill=parseSkill(button.dataset.skill),m=find(id);if(!skill||!m)return;
+      const attribute=ATTRIBUTES.find(a=>a[0]===skill.attribute)[1];
+      const dice=[{sides:skill.die,source:skill.name,kind:'skill'},{sides:m.attributes[skill.attribute],source:attribute,kind:'attribute'}];
+      return roll({type:'test',result:rollOp2Test({dice,dt:getDt(),label:`${m.name} · ${skill.name}`})});
+    }
 
     if(act==='import'){
       let list;
@@ -158,5 +219,6 @@ export function mountMonsters(root,notify){
     render();
   });
 
+  onGmRollsChange(()=>{if(!editing)render()});
   render();
 }

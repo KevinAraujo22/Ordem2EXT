@@ -1244,3 +1244,9 @@ body:not([data-profile="executor"]) .resource-actions button[data-delta="-1"]:fo
 .relation-help th,.relation-help td { border-top: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
 .relation-help th:not(:first-child),.relation-help td:not(:first-child) { text-align: center; white-space: nowrap; }
 .relation-help small { display: block; color: var(--muted); font-size: 12px; }
+
+summary.ability-title { cursor: pointer; list-style: none; }
+summary.ability-title::-webkit-details-marker { display: none; }
+summary.ability-title::before { content: "▼"; width: 14px; font-size: 11px; color: #c5beb4; }
+details.ability-card:not([open]) > summary.ability-title { margin-bottom: 0; }
+details.ability-card:not([open]) > summary.ability-title::before { content: "▶"; }
