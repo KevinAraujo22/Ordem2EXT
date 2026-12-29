@@ -1,6 +1,6 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, stepDie } from './characters.js?v=1.5.0';
-import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js?v=1.5.0';
+import { CHARACTERS, stepDie } from './characters.js?v=1.5.1';
+import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js?v=1.5.1';
 
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');

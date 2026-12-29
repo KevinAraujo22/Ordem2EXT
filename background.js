@@ -1,5 +1,6 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, normalizeRuntimeState, applyOperation, validateStateSize } from './core.js?v=1.5.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, normalizeRuntimeState, applyOperation, validateStateSize } from './core.js?v=1.5.1';
+import { PANEL_CONTROL_CHANNEL } from './chat/panel-constants.js?v=1.5.1';
 
 let role='PLAYER', playerId='', connectionId='';
 let mutationQueue=Promise.resolve();
@@ -17,5 +18,8 @@ async function processSync(event){
 }
 function onSync(event){mutationQueue=mutationQueue.then(()=>processSync(event)).catch(console.error)}
 
-async function setup(){if(!OBR.isAvailable)return;await new Promise(resolve=>OBR.onReady(resolve));[role,connectionId]=await Promise.all([OBR.player.getRole(),OBR.player.getConnectionId()]);playerId=OBR.player.id;await ensureState();OBR.broadcast.onMessage(SYNC_CHANNEL,onSync)}
+// O painel do Chat é um popover à parte: o Owlbear não o fecha quando as Fichas abrem.
+function closeChatOnOpen(open){if(open)void OBR.broadcast.sendMessage(PANEL_CONTROL_CHANNEL,{type:'panel-control',action:'close'},{destination:'LOCAL'}).catch(()=>{})}
+
+async function setup(){if(!OBR.isAvailable)return;await new Promise(resolve=>OBR.onReady(resolve));OBR.action.onOpenChange(closeChatOnOpen);[role,connectionId]=await Promise.all([OBR.player.getRole(),OBR.player.getConnectionId()]);playerId=OBR.player.id;await ensureState();OBR.broadcast.onMessage(SYNC_CHANNEL,onSync)}
 setup().catch(console.error);
