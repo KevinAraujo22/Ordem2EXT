@@ -1,6 +1,7 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, stepDie } from './characters.js?v=1.5.1';
-import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js?v=1.5.1';
+import { CHARACTERS, stepDie } from './characters.js?v=1.6.0';
+import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId } from './core.js?v=1.6.0';
+import { mountMonsters } from './monsters.js?v=1.6.0';
 
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');
@@ -67,11 +68,20 @@ function renderPlayer(){
   document.querySelector('#playerOpen').addEventListener('click',()=>openSheet(id));
 }
 
-function render(){roleBadge.textContent=state.role==='GM'?'MESTRE':'JOGADOR';state.role==='GM'?renderGM():renderPlayer()}
+// A aba de monstros tem seu próprio container: atualizações da sala não apagam o formulário aberto.
+let monstersMounted=false;
+function setupMonsters(){
+  if(monstersMounted||state.role!=='GM')return;monstersMounted=true;
+  const tabs=document.querySelector('#tabs'),monsters=document.querySelector('#monsters');
+  mountMonsters(monsters,showNotice);tabs.classList.remove('hidden');
+  tabs.querySelectorAll('[data-tab]').forEach(tab=>tab.addEventListener('click',()=>{tabs.querySelectorAll('[data-tab]').forEach(other=>{other.setAttribute('aria-selected',String(other===tab));document.getElementById(other.dataset.tab).classList.toggle('hidden',other!==tab)})}));
+}
+
+function render(){roleBadge.textContent=state.role==='GM'?'MESTRE':'JOGADOR';state.role==='GM'?renderGM():renderPlayer();setupMonsters()}
 async function setup(){
   await loadVersion();
   closeChatModal.classList.toggle('hidden',!openedFromChat);closeChatModal.addEventListener('click',closeToChat);
-  if(!OBR.isAvailable){roleBadge.textContent='PRÉVIA';state.role='GM';renderGM();return}
+  if(!OBR.isAvailable){roleBadge.textContent='PRÉVIA';state.role='GM';renderGM();setupMonsters();return}
   await new Promise(resolve=>OBR.onReady(resolve));[state.role,state.party]=await Promise.all([OBR.player.getRole(),OBR.party.getPlayers()]);state.playerId=OBR.player.id;await loadRoomState();if(state.role==='GM'){const meta=await OBR.room.getMetadata();if(!meta[ROOM_STATE_KEY])await saveRoomState(state.roomState)}render();OBR.room.onMetadataChange(meta=>{if(meta[ROOM_STATE_KEY]){state.roomState=normalizeRuntimeState(meta[ROOM_STATE_KEY]);render()}});OBR.party.onChange(p=>{state.party=p;render()})
 }
 setup().catch(e=>{console.error(e);content.innerHTML=`<div class="notice">${escapeHtml(e.message||String(e))}</div>`});

@@ -1,9 +1,9 @@
 import OBR,{buildText} from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHARACTERS} from './characters.js?v=1.5.1';
-import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,CHUNK_KEY,MAX_MESSAGE_LENGTH,mergeEntries,chunkEntries,makeId,bytes} from './chat-core.js?v=1.5.1';
-import {classifyOp2Result} from './roll.js?v=1.5.1';
-import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.5.1';
-import {getState as getPanelState,hideChatPanel,primeChatPanelGeometry,setChatPanelMode,syncChatPanelSize,toggleChatPanel,toggleChatPanelMaximize} from './panel-controller.js?v=1.5.1';
+import {CHARACTERS} from './characters.js?v=1.6.0';
+import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,CHUNK_KEY,MAX_MESSAGE_LENGTH,mergeEntries,chunkEntries,makeId,bytes} from './chat-core.js?v=1.6.0';
+import {classifyOp2Result} from './roll.js?v=1.6.0';
+import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.6.0';
+import {getState as getPanelState,hideChatPanel,primeChatPanelGeometry,setChatPanelMode,syncChatPanelSize,toggleChatPanel,toggleChatPanelMaximize} from './panel-controller.js?v=1.6.0';
 
 let role='PLAYER',playerId='',connectionId='',roomId='',cachedHistory=[],writeQueue=Promise.resolve();
 
@@ -60,9 +60,9 @@ function primePanelResources(){
     './panel-constants.js',
     './panel.js',
     './panel-controller.js',
-    './fonts.css?v=1.5.1',
-    './styles.css?v=1.5.1',
-    './roll-card.css?v=1.5.1',
+    './fonts.css?v=1.6.0',
+    './styles.css?v=1.6.0',
+    './roll-card.css?v=1.6.0',
     './app.js',
     './characters.js',
     './chat-core.js',

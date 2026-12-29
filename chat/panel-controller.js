@@ -1,5 +1,5 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHAT_PANEL_ID,PANEL_MODE} from './panel-constants.js?v=1.5.1';
+import {CHAT_PANEL_ID,PANEL_MODE} from './panel-constants.js?v=1.6.0';
 
 // URL absoluta do painel, derivada de onde este modulo esta (funciona em
 // GitHub Pages de projeto / subpasta -- o Owlbear nao resolve "/" relativo).

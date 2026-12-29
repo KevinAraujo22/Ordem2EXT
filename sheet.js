@@ -1,8 +1,8 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.5.1';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.5.1';
-import { rollOp2Test, reviseResult } from './roll.js?v=1.5.1';
-import { renderResultCard } from './roll-card.js?v=1.5.1';
+import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.6.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.6.0';
+import { rollOp2Test, reviseResult } from './roll.js?v=1.6.0';
+import { renderResultCard } from './roll-card.js?v=1.6.0';
 
 const params = new URLSearchParams(location.search);
 const characterId = params.get('id') || 'alan';

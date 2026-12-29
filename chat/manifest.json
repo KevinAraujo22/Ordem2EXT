@@ -1,6 +1,6 @@
 {
   "name": "Chat da Mesa",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "manifest_version": 1,
   "description": "Chat da mesa com rolagens, histórico e integração com as Fichas.",
   "author": "Minha Mesa",

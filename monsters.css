@@ -1,0 +1,49 @@
+.tabs { display: flex; gap: 6px; padding-top: 12px; position: relative; z-index: 1; }
+.tabs button { flex: 1; height: 38px; border: 1px solid #4a4641; background: #0b0b0b; color: #c5beb4; font-family: var(--font-heading); font-size: 13px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--paper); border-color: var(--paper); color: #090909; }
+
+.monster-new { --accent: #d13b22; margin-bottom: 12px; }
+.monster-card { border: 1px solid #3d3934; border-top: 3px solid var(--red); background: #0e0e0e; padding: 12px; min-width: 0; }
+.monster-card.down { opacity: .55; }
+.monster-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--paper); text-align: left; cursor: pointer; }
+.monster-name { font-family: var(--font-display); font-size: 29px; line-height: 1; text-transform: uppercase; overflow-wrap: anywhere; }
+.monster-tags { font-family: var(--font-heading); font-size: 10px; text-transform: uppercase; border: 1px solid #6a645b; padding: 4px 8px; }
+.monster-chevron { margin-left: auto; font-size: 10px; color: var(--muted); }
+
+.monster-pv { display: flex; align-items: center; gap: 5px; margin-top: 10px; --accent: var(--red); }
+.monster-pv .mini-tag { font-size: 14px; padding: 5px 8px; margin-right: auto; }
+.monster-pv button { width: 36px; height: 34px; padding: 0; }
+.monster-pv input { width: 66px; height: 34px; text-align: center; font-size: 16px; }
+.monster-max { font-family: var(--font-heading); font-size: 14px; color: var(--muted); min-width: 40px; }
+
+.monster-body .stats { margin-top: 12px; }
+.monster-body .stat { min-height: 76px; padding: 6px; }
+.monster-body .stat-die, .monster-body .stat-die .die-asset { width: 40px; height: 40px; }
+.monster-body h3 { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #3a3732; font-family: var(--font-heading); font-size: 15px; font-weight: 600; }
+.monster-body p { margin: 8px 0; font-size: 14px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.monster-entry b { color: #9fc0c6; }
+.monster-reduction { font-family: var(--font-heading); }
+.text-die { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin: 0 1px; }
+
+.monster-pv button, .monster-pv input, .monster-buttons button, .monster-form button, .monster-backup button,
+.monster-form input, .monster-form select, .monster-form textarea, .monster-backup textarea {
+  border: 1px solid #4a4641; background: #0b0b0b; color: #eee8dc;
+}
+.monster-pv button, .monster-buttons button, .monster-form button, .monster-backup button { min-height: 34px; cursor: pointer; font-size: 12px; }
+.monster-buttons { display: flex; gap: 6px; margin-top: 12px; }
+.monster-buttons button { flex: 1; }
+
+.monster-form { display: grid; gap: 10px; }
+.monster-form label { display: grid; gap: 4px; min-width: 0; font-family: var(--font-heading); font-size: 11px; color: var(--muted); }
+.monster-form input, .monster-form select, .monster-form textarea, .monster-backup textarea { width: 100%; min-width: 0; padding: 8px 10px; font-size: 14px; }
+.monster-form textarea, .monster-backup textarea { font-family: var(--font-body); resize: vertical; }
+.monster-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.monster-row.three { grid-template-columns: repeat(3, 1fr); }
+.monster-form fieldset { border: 1px solid #3a3732; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.monster-form legend { font-family: var(--font-heading); font-size: 14px; padding: 0 6px; }
+.monster-form [data-list] { display: grid; gap: 12px; }
+.monster-entry-field { display: grid; gap: 5px; }
+.monster-entry-field button { justify-self: end; padding: 0 10px; color: var(--muted); }
+.monster-hint { margin: 0; font-size: 12px; color: var(--muted); }
+.monster-backup { display: grid; gap: 8px; margin-top: 18px; }
+.monster-backup > button { justify-self: start; padding: 0 12px; }
