@@ -1,4 +1,4 @@
-import { CHARACTERS, defaultRuntimeState } from './characters.js?v=1.7.0';
+import { CHARACTERS, DIE_STEPS, SKILL_ORDER, defaultRuntimeState, stepDie } from './characters.js?v=1.8.0';
 
 // ---------------------------------------------------------------------------
 // IDENTIDADE DA EXTENSAO (namespace unico desta mesa: github.com/KevinAraujo22).
@@ -55,6 +55,9 @@ function storedRitual(x) {
   return id && name ? { id, name, text } : null;
 }
 
+// "luta" ou "aptidao:1" (segunda especialização da mesma perícia)
+const validSkillKey = key => { const m = /^([a-z]+)(:[1-9])?$/.exec(key); return Boolean(m && SKILL_ORDER.includes(m[1])); };
+
 function normalizePendingDie(x) {
   return {
     id: String(x?.id || crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`),
@@ -90,6 +93,14 @@ export function normalizeRuntimeState(raw) {
     for (const other of Object.keys(CHARACTERS)) {
       const level = clamp(Math.trunc(incoming.relations?.[other] ?? 0), 0, MAX_RELATION);
       if (other !== id && level) (target.relations ||= {})[other] = level;
+    }
+    if (DIE_STEPS.includes(Number(incoming.dread))) {
+      target.dread = Number(incoming.dread);
+      if (incoming.dreadEmbrace) target.dreadEmbrace = true;
+    }
+    for (const [key, value] of Object.entries(incoming.skillSteps || {})) {
+      const steps = clamp(Math.trunc(value), -5, 5);
+      if (validSkillKey(key) && steps) (target.skillSteps ||= {})[key] = steps;
     }
     if (Array.isArray(incoming.rituals)) target.rituals = incoming.rituals.slice(0, RITUAL_LIMITS.count).map(storedRitual).filter(Boolean);
     if (Array.isArray(incoming.equipment)) target.equipment = incoming.equipment.slice(0, ITEM_LIMITS.count).map(x => storedItem(character, x)).filter(Boolean);
@@ -150,6 +161,7 @@ export function applyOperation(stateInput, operation, sender) {
     if (sender.role !== 'GM') throw new Error('Somente o Mestre pode encerrar a cena.');
     for (const rt of Object.values(state.characters)) {
       Object.assign(rt, { impulse: 0, analysis: 0, readiness: false, pendingDice: [], stepMods: { fisico:0, mente:0, emocao:0 }, updatedAt: Date.now() });
+      delete rt.skillSteps;
     }
     return state;
   }
@@ -271,6 +283,36 @@ export function applyOperation(stateInput, operation, sender) {
       runtime.equipment = equipmentList(character, runtime).filter(i => i.id !== operation.itemId).map(x => storedItem(character, x));
       break;
     case 'round-reset': runtime.readiness = false; break;
+    case 'skill-step': {
+      const key = String(operation.skill || '');
+      if (!validSkillKey(key)) throw new Error('Perícia inválida.');
+      const steps = clamp((runtime.skillSteps?.[key] || 0) + Math.trunc(operation.delta || 0), -5, 5);
+      runtime.skillSteps = { ...runtime.skillSteps, [key]: steps };
+      if (!steps) delete runtime.skillSteps[key];
+      break;
+    }
+    case 'skill-step-reset': delete runtime.skillSteps; break;
+    // Dado de pavor: entra como d6 e sobe um passo cada vez que é recebido de novo.
+    case 'dread-gain': runtime.dread = runtime.dread ? stepDie(runtime.dread, 1) : 6; break;
+    case 'dread-reduce':
+      if (!runtime.dread || runtime.dread <= 4) throw new Error('O dado de pavor não pode diminuir mais.');
+      payPd(1);
+      runtime.dread = stepDie(runtime.dread, -1);
+      break;
+    case 'dread-embrace':
+      if (!runtime.dread || runtime.dreadEmbrace) throw new Error('Não há pavor para abraçar.');
+      payPd(5);
+      runtime.dreadEmbrace = true;
+      break;
+    case 'dread-unembrace':
+      if (runtime.dreadEmbrace) { runtime.pd = clamp(runtime.pd + 5, 0, character.maxPD); delete runtime.dreadEmbrace; }
+      break;
+    case 'dread-end': delete runtime.dread; delete runtime.dreadEmbrace; break;
+    // Depois de um teste: o dado abraçado é consumido; um 1 no dado de pavor encerra o medo.
+    case 'dread-resolve':
+      if (operation.embraced) delete runtime.dreadEmbrace;
+      else if (Number(operation.value) === 1) { delete runtime.dread; delete runtime.dreadEmbrace; }
+      break;
     case 'impulse-spend-die': {
       // Gasta N espaços de Ímpeto por um dado bônus (base: 1 espaço = +d4;
       // tiers extras via ability.spendTiers em characters.js, ex.: Heitor 2 = +d10).

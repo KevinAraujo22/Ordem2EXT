@@ -1,9 +1,10 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.7.0';
-import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.7.0';
-import { rollOp2Test, reviseResult } from './roll.js?v=1.7.0';
-import { publishRollEntry } from './gm-rolls.js?v=1.7.0';
-import { renderResultCard } from './roll-card.js?v=1.7.0';
+import { CHARACTERS, SKILL_ORDER, SKILL_LABELS, stepDie } from './characters.js?v=1.8.0';
+import { ROOM_STATE_KEY, SYNC_CHANNEL, CHAT_CHANNEL, SHEET_MODAL_ID, MAX_ANALYSIS, MAX_RELATION, normalizeRuntimeState, equipmentList, isAuthorized, applyOperation, validateStateSize } from './core.js?v=1.8.0';
+import { rollOp2Test, reviseResult } from './roll.js?v=1.8.0';
+import { publishRollEntry } from './gm-rolls.js?v=1.8.0';
+import { dreadDie } from './roll-card.js?v=1.8.0';
+import { renderResultCard } from './roll-card.js?v=1.8.0';
 
 const params = new URLSearchParams(location.search);
 const characterId = params.get('id') || 'alan';
@@ -80,22 +81,27 @@ function renderAttributes(){
 function skillEntries(key){const v=character.skills[key];return Array.isArray(v)?v:[v];}
 function skillRowLabel(key,entry){const base=SKILL_LABELS[key]||key;return entry.specialization?`${base} (${entry.specialization})`:base;}
 
-function skillDie(key,entry){const step=character.abilities.reduce((n,a)=>n+(a.skillStep?.[key]||0),0);return stepDie(entry.die,step)}
+const skillKey=(key,idx)=>idx?`${key}:${idx}`:key;
+function skillDie(key,entry,idx=0){const step=character.abilities.reduce((n,a)=>n+(a.skillStep?.[key]||0),0);return stepDie(stepDie(entry.die,step),runtime().skillSteps?.[skillKey(key,idx)]||0)}
 
 function renderSkills(){
   const rt=runtime();
   $('#skills').innerHTML=SKILL_ORDER.flatMap(key=>skillEntries(key).map((skill,idx)=>{
     const attr=skill.attribute,attrSides=stepDie(character.attributes[attr],rt.stepMods[attr]);
     const label=skillRowLabel(key,skill);
+    const id=skillKey(key,idx),steps=rt.skillSteps?.[id]||0,die=skillDie(key,skill,idx);
     return `<div class="skill-row">
       <span class="skill-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-      <span class="die-icon-wrap">${mechanicDieImg(skillDie(key,skill))}</span>
+      <span class="skill-steps"><button type="button" data-step="${id}" data-delta="1" ${die>=20?'disabled':''} aria-label="Aumentar passo de ${escapeHtml(label)}">▲</button><button type="button" data-step="${id}" data-delta="-1" ${die<=4?'disabled':''} aria-label="Diminuir passo de ${escapeHtml(label)}">▼</button></span>
+      <span class="die-icon-wrap">${mechanicDieImg(die)}${steps?`<i class="skill-step-badge ${steps<0?'down':''}">${steps>0?'+':''}${steps}</i>`:''}</span>
       <span class="plus">+</span>
       <span class="die-icon-wrap">${mechanicDieImg(attrSides)}</span>
       <span class="attr-name">${attrLabel(attr)}</span>
       <button class="roll-skill" data-skill="${key}" data-skill-index="${idx}">ROLAR</button>
     </div>`;
   })).join('');
+  $('#skills').querySelectorAll('[data-step]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'skill-step',skill:btn.dataset.step,delta:Number(btn.dataset.delta)})));
+  $('#skillStepReset').classList.toggle('hidden',!rt.skillSteps);
   $('#skills').querySelectorAll('[data-skill]').forEach(btn=>btn.addEventListener('click',()=>rollSkill(btn.dataset.skill,Number(btn.dataset.skillIndex)||0)));
 }
 
@@ -193,6 +199,21 @@ function renderAbilities(){
   $('#abilities').querySelectorAll('[data-ally]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'ability-reroll',abilityId:btn.dataset.ally}).then(ok=>{if(ok)toast('PD GASTOS · O ALIADO ROLA UM DADO DE NOVO.')})));
 }
 
+function renderDread(){
+  const rt=runtime(),sides=rt.dread,box=$('#dread');
+  box.classList.toggle('active',Boolean(sides));
+  box.innerHTML=!sides
+    ?'<button type="button" class="dread-gain" data-dread="dread-gain">☠ RECEBER DADO DE PAVOR</button>'
+    :`<div class="dread-head">${dreadDie(sides,sides,'dread-big')}<div><strong>PAVOR d${sides}</strong><span>${rt.dreadEmbrace?'Abraçado: entra como bônus no próximo teste.':'Rola junto em todo teste e anula os dados menores que ele. Termina se sair 1.'}</span></div></div>
+      <div class="dread-actions">
+        <button type="button" data-dread="dread-reduce" ${sides<=4||rt.pd<1||rt.dreadEmbrace?'disabled':''}>CONTROLAR · 1 PD<small>diminui um passo</small></button>
+        ${rt.dreadEmbrace?'<button type="button" data-dread="dread-unembrace">DESFAZER<small>devolve os 5 PD</small></button>':`<button type="button" data-dread="dread-embrace" ${rt.pd<5?'disabled':''}>ABRAÇAR · 5 PD<small>vira dado bônus</small></button>`}
+        <button type="button" data-dread="dread-gain" ${sides>=20?'disabled':''}>RECEBI DE NOVO<small>aumenta um passo</small></button>
+        <button type="button" data-dread="dread-end">ENCERRAR<small>remove o efeito</small></button>
+      </div>`;
+  box.querySelectorAll('[data-dread]').forEach(btn=>btn.addEventListener('click',()=>{if(btn.dataset.dread==='dread-end'&&!confirm('Remover o dado de pavor?'))return;safeMutation({type:btn.dataset.dread})}));
+}
+
 function pendingGroup(diceMarkup,label){return `<span class="pending-group"><span class="pending-dice">${diceMarkup}</span><span class="pending-label">${label}</span></span>`}
 function renderPending(){
   const rt=runtime(),chips=[];const seen=new Set();
@@ -288,7 +309,7 @@ function setupRituals(){
   });
 }
 
-function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderAbilities();renderRituals();renderEquipment();renderRelations();renderPending();renderRoll()}
+function renderDynamic(){if(!character)return;renderAttributes();renderSkills();renderResources();renderDread();renderAbilities();renderRituals();renderEquipment();renderRelations();renderPending();renderRoll()}
 function render(){if(!character){$('#unauthorized').textContent='Personagem inexistente.';$('#unauthorized').classList.remove('hidden');return}renderStatic();const auth=!OBR.isAvailable||isAuthorized(state.roomState,characterId,state.playerId,state.role);$('#unauthorized').classList.toggle('hidden',auth);$('#sheetBody').classList.toggle('hidden',!auth);if(auth)renderDynamic()}
 
 async function handleAbility(action){
@@ -310,7 +331,7 @@ function rollTools(){
   }
   const skillDice=result.dice.find(d=>d.kind==='skill'),attrDice=result.dice.find(d=>d.kind==='attribute');
   for(const a of character.abilities){
-    if(a.critStep?.skill===roll.skill&&!result.criticalSuccess&&skillDice.value>=6&&attrDice.value===skillDice.value+1)extras.push(`<button data-crit="${escapeHtml(a.id)}">${escapeHtml(a.name).toUpperCase()} · CRÍTICO</button>`);
+    if(a.critStep?.skill===roll.skill&&!result.criticalSuccess&&!result.criticalFailure&&skillDice.value>=6&&attrDice.value===skillDice.value+1)extras.push(`<button data-crit="${escapeHtml(a.id)}">${escapeHtml(a.name).toUpperCase()} · CRÍTICO</button>`);
     if(a.testBonus&&!roll.used.has(a.id))extras.push(`<button data-testbonus="${escapeHtml(a.id)}">${escapeHtml(a.testBonus.label)}</button>`);
   }
   if(roll.check?.check.reward==='die'&&result.success&&!roll.used.has('reward'))extras.push(`<button data-reward>PEGAR +d${roll.check.check.sides} DE BÔNUS</button>`);
@@ -387,10 +408,14 @@ async function rollSkill(key,idx=0,check=null){
   const skillLabel=skillRowLabel(key,skill);
   // Mandatory attribute-scoped bonuses take priority when the four-die limit is reached.
   const compatible=rt.pendingDice.filter(d=>d.scope==='any'||d.scope===attr);
-  const eligible=[...compatible.filter(d=>d.scope===attr),...compatible.filter(d=>d.scope==='any')].slice(0,2);
-  const dice=[{sides:skillDie(key,skill),source:skillLabel,kind:'skill'},{sides:attrSides,source:attrLabel(attr),kind:'attribute'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
+  // pavor abraçado: vira um dado bônus deste teste e ocupa uma das vagas de bônus
+  const embraced=Boolean(rt.dreadEmbrace);
+  const eligible=[...compatible.filter(d=>d.scope===attr),...compatible.filter(d=>d.scope==='any')].slice(0,embraced?1:2);
+  const dice=[{sides:skillDie(key,skill,idx),source:skillLabel,kind:'skill'},{sides:attrSides,source:attrLabel(attr),kind:'attribute'},...eligible.map(d=>({sides:d.sides,source:d.source,kind:'bonus'}))];
+  if(embraced)dice.push({sides:rt.dread,source:'Pavor abraçado',kind:'dread-bonus'});
   const label=check?`${check.name} · ${skillLabel}`:`${skillLabel} + ${attrLabel(attr)}`;
-  const result=withHeal(rollOp2Test({dice,dt:check?check.check.dt:state.roomState.testDt,label}),check);
+  const result=withHeal(rollOp2Test({dice,dt:check?check.check.dt:state.roomState.testDt,label,dread:embraced?0:rt.dread}),check);
+  const dreadEnds=result.dread?.value===1;
   state.lastRoll={id:crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`,skill:key,result,check,used:new Set(),busy:false};
   renderRoll();
   publishRoll();
@@ -399,6 +424,10 @@ async function rollSkill(key,idx=0,check=null){
   if(consumedIds.length||failed){
     try{await sendMutation({type:'resolve-roll',consumedIds,failed})}
     catch(error){toast(`ROLAGEM FEITA · ${error?.message||'NÃO FOI POSSÍVEL ATUALIZAR OS EFEITOS.'}`)}
+  }
+  if(embraced||dreadEnds){
+    const ok=await safeMutation({type:'dread-resolve',embraced,value:result.dread?.value});
+    if(ok&&dreadEnds)toast('VOCÊ VENCEU O PAVOR.');
   }
 }
 
@@ -422,6 +451,7 @@ async function setup(){
   $('#close').addEventListener('click',closeSheet);
   setupEquipment();
   setupRituals();
+  $('#skillStepReset').addEventListener('click',()=>safeMutation({type:'skill-step-reset'}));
   document.querySelectorAll('[data-res]').forEach(btn=>btn.addEventListener('click',()=>safeMutation({type:'adjust-resource',resource:btn.dataset.res,delta:Number(btn.dataset.delta)})));
   renderStatic();setPreloadProgress(18);
   await Promise.all([document.fonts?.ready||Promise.resolve(),preloadCharacterAssets()]);setPreloadProgress(72);

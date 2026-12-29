@@ -1250,3 +1250,31 @@ summary.ability-title::-webkit-details-marker { display: none; }
 summary.ability-title::before { content: "▼"; width: 14px; font-size: 11px; color: #c5beb4; }
 details.ability-card:not([open]) > summary.ability-title { margin-bottom: 0; }
 details.ability-card:not([open]) > summary.ability-title::before { content: "▶"; }
+
+.skill-row { grid-template-columns: minmax(122px,1fr) 18px 38px 18px 38px 60px 66px; }
+@media (max-width:790px) { .skill-row { grid-template-columns: minmax(92px,1fr) 18px 36px 13px 36px 56px 62px; } }
+@media (max-width:540px) { .skill-row { grid-template-columns: minmax(78px,1fr) 17px 31px 12px 31px 50px 55px; } }
+.skill-steps { display: grid; gap: 2px; }
+.skill-steps button { width: 100%; height: 17px; padding: 0; border: 1px solid #34302c; background: transparent; color: #8d877e; font-size: 8px; line-height: 1; cursor: pointer; }
+.skill-steps button:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+.skill-steps button:disabled { opacity: .25; cursor: default; }
+.die-icon-wrap { position: relative; }
+.skill-step-badge { position: absolute; top: -3px; right: -7px; z-index: 1; padding: 0 3px; background: #eee9df; color: #090909; font: 700 10px/13px var(--font-ui); }
+.skill-step-badge.down { background: #b3202c; color: #fff; }
+.skills-block .block-head { justify-content: space-between; }
+.skill-step-reset { align-self: center; padding: 6px 10px; border: 1px solid #4a4641; background: #0b0b0b; color: #eee8dc; font-size: 10px; cursor: pointer; }
+.skill-step-reset.hidden { display: none; }
+
+.dread { margin: 10px 0; }
+.dread-gain { width: 100%; padding: 8px; border: 1px dashed #5a2026; background: transparent; color: #b98a8d; font-family: var(--font-heading); font-size: 11px; cursor: pointer; }
+.dread-gain:hover { border-color: #b3202c; color: #fff; }
+.dread.active { border: 1px solid #6b121a; background: radial-gradient(circle at 0 0,#2b070c,#080405 70%); box-shadow: inset 0 0 34px rgba(120,10,20,.35); padding: 10px 12px; }
+.dread-head { display: flex; align-items: center; gap: 12px; }
+.dread-head strong { display: block; font-family: var(--font-heading); font-size: 18px; color: #ff6b6b; }
+.dread-head span { display: block; font-size: 12px; line-height: 1.4; color: #c9bcbc; }
+.dread .dread-big { width: 56px; height: 56px; }
+.dread-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.dread-actions button { padding: 7px 4px; border: 1px solid #55252a; background: #0d0708; color: #eee8dc; font-family: var(--font-heading); font-size: 11px; cursor: pointer; }
+.dread-actions button small { display: block; font-size: 10px; color: #998b8c; }
+.dread-actions button:hover:not(:disabled) { border-color: #ff4a4a; }
+.dread-actions button:disabled { opacity: .35; cursor: default; }

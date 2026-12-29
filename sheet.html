@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#050505" />
   <title>Ficha</title>
   <link rel="icon" href="./assets/ui/fichas-icon.png" />
-  <link rel="stylesheet" href="./fonts.css?v=1.7.0" />
-  <link rel="stylesheet" href="./sheet.css?v=1.7.0" />
-  <link rel="stylesheet" href="./roll-card.css?v=1.7.0" />
+  <link rel="stylesheet" href="./fonts.css?v=1.8.0" />
+  <link rel="stylesheet" href="./sheet.css?v=1.8.0" />
+  <link rel="stylesheet" href="./roll-card.css?v=1.8.0" />
 </head>
 <body>
   <div id="preloader" class="preloader" aria-hidden="true">
@@ -43,7 +43,7 @@
     <section id="sheetBody" class="sheet-grid hidden">
       <aside class="left-column">
         <section class="block skills-block">
-          <div class="block-head"><div class="ribbon ribbon-skills">PERÍCIAS</div></div>
+          <div class="block-head"><div class="ribbon ribbon-skills">PERÍCIAS</div><button type="button" id="skillStepReset" class="skill-step-reset hidden">ZERAR PASSOS</button></div>
           <div id="skills" class="skills"></div>
         </section>
       </aside>
@@ -71,6 +71,7 @@
             <div class="resource-actions"><button data-res="pd" data-delta="-1" aria-label="Remover 1 PD">−</button><button data-res="pd" data-delta="1" aria-label="Adicionar 1 PD">+</button></div>
           </article>
         </section>
+        <section id="dread" class="dread" aria-label="Dado de pavor"></section>
         <nav class="tabs" role="tablist">
           <button type="button" role="tab" data-tab="abilities" aria-selected="true">HABILIDADES</button>
           <button type="button" role="tab" data-tab="rituals" aria-selected="false">RITUAIS</button>
@@ -131,6 +132,6 @@
     <div id="rollResult" class="roll-result hidden" role="status" aria-live="polite"></div>
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script type="module" src="./sheet.js?v=1.7.0"></script>
+  <script type="module" src="./sheet.js?v=1.8.0"></script>
 </body>
 </html>

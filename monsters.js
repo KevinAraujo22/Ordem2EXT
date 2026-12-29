@@ -1,8 +1,8 @@
 // Fichas de monstro do mestre. Ficam só no navegador dele (localStorage):
 // jogadores não têm acesso e não ocupam o espaço limitado da sala.
-import {rollOp2Test,rollSimple} from './roll.js?v=1.7.0';
-import {resultState} from './roll-card.js?v=1.7.0';
-import {gmRollsArePublic,gmRollsLabel,onGmRollsChange,setGmRollsPublic} from './gm-rolls.js?v=1.7.0';
+import {rollOp2Test,rollSimple} from './roll.js?v=1.8.0';
+import {resultState} from './roll-card.js?v=1.8.0';
+import {gmRollsArePublic,gmRollsLabel,onGmRollsChange,setGmRollsPublic} from './gm-rolls.js?v=1.8.0';
 
 const STORAGE_KEY='io.github.kevinaraujo22.ordem2ext/monsters-v1';
 const DICE=[4,6,8,10,12,20];

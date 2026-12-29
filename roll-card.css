@@ -163,3 +163,10 @@
   .result-die { min-width: 86px; }
   .result-total strong { font-size: 39px; }
 }
+
+.dread-die { width: 31px; height: 31px; display: inline-block; flex: 0 0 auto; vertical-align: middle; filter: drop-shadow(0 0 4px rgba(160,20,32,.75)); }
+.result-die.is-nulled { opacity: .5; border-style: dashed; }
+.result-die.is-nulled strong { text-decoration: line-through; text-decoration-color: #ff4a4a; }
+.result-die.is-dread { border-color: #6b121a; background: radial-gradient(circle at 30% 70%,#2a070b,#070405 75%); }
+.result-die.is-dread .result-die-source { color: #ff6b6b; }
+.result-die.is-dread .dread-die { width: 36px; height: 36px; }

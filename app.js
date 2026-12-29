@@ -1,8 +1,8 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import { CHARACTERS, stepDie } from './characters.js?v=1.7.0';
-import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId, CHAT_CHANNEL } from './core.js?v=1.7.0';
-import { mountMonsters } from './monsters.js?v=1.7.0';
-import { publishRollEntry } from './gm-rolls.js?v=1.7.0';
+import { CHARACTERS, stepDie } from './characters.js?v=1.8.0';
+import { ROOM_STATE_KEY, SHEET_MODAL_ID, applyOperation, normalizeRuntimeState, validateStateSize, assignedCharacterId, CHAT_CHANNEL } from './core.js?v=1.8.0';
+import { mountMonsters } from './monsters.js?v=1.8.0';
+import { publishRollEntry } from './gm-rolls.js?v=1.8.0';
 
 const content = document.querySelector('#content');
 const notice = document.querySelector('#notice');

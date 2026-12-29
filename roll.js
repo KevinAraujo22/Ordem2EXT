@@ -28,7 +28,28 @@ export function classifyOp2Result(values = [], total = 0, dt = null) {
   };
 }
 
-export function rollOp2Test({ dice = [], dt = null, bonus = 0, label = 'Teste', selected = null } = {}) {
+// Soma os 3 maiores. O dado de pavor não entra na soma: anula os dados menores que ele,
+// e se anular todos o teste é uma falha crítica. Crítico, RA e RB ignoram a anulação.
+export function scoreDice(dice, { dread = null, dt = null, bonus = 0, selected = null } = {}) {
+  const active = dread ? dice.filter(d => d.value >= dread.value) : dice;
+  const maxSum = Math.min(3, active.length);
+  let selectedIndexes = Array.isArray(selected)
+    ? selected.filter(i => Number.isInteger(i) && active.some(d => d.index === i)).slice(0, maxSum)
+    : [];
+  if (selectedIndexes.length !== maxSum) {
+    selectedIndexes = [...active].sort((a,b) => b.value - a.value || a.index - b.index).slice(0,maxSum).map(d => d.index).sort((a,b) => a-b);
+  }
+  const diceTotal = dice.filter(d => selectedIndexes.includes(d.index)).reduce((sum,d) => sum + d.value, 0);
+  const values = dice.map(d => d.value);
+  if (dread && dice.length && !active.length) {
+    const { dt: target } = classifyOp2Result(values, 0, dt);
+    return { selectedIndexes, diceTotal: 0, total: 0, dt: target, success: false, criticalSuccess: false, criticalFailure: true };
+  }
+  const total = diceTotal + bonus;
+  return { selectedIndexes, diceTotal, total, ...classifyOp2Result(values, total, dt) };
+}
+
+export function rollOp2Test({ dice = [], dt = null, bonus = 0, label = 'Teste', selected = null, dread = 0 } = {}) {
   const normalized = dice.slice(0,4).map((d, index) => ({
     index,
     sides: Math.max(4, Number(d.sides) || 4),
@@ -36,37 +57,20 @@ export function rollOp2Test({ dice = [], dt = null, bonus = 0, label = 'Teste', 
     kind: String(d.kind || 'extra')
   }));
   const results = normalized.map(d => ({ ...d, value: randomInt(d.sides) }));
-  const maxSum = Math.min(3, results.length);
-  let selectedIndexes = Array.isArray(selected)
-    ? selected.filter(i => Number.isInteger(i) && i >= 0 && i < results.length).slice(0,maxSum)
-    : [];
-  if (selectedIndexes.length !== maxSum) {
-    selectedIndexes = [...results]
-      .sort((a,b) => b.value - a.value || a.index - b.index)
-      .slice(0,maxSum)
-      .map(x => x.index)
-      .sort((a,b)=>a-b);
-  }
   const numericBonus = Number.isFinite(Number(bonus)) ? Number(bonus) : 0;
-  const diceTotal = results.filter(r => selectedIndexes.includes(r.index)).reduce((sum,r)=>sum+r.value,0);
-  const total = diceTotal + numericBonus;
+  const dreadDie = dread && results.length ? { sides: Number(dread), value: randomInt(dread) } : null;
+  const score = scoreDice(results, { dread: dreadDie, dt, bonus: numericBonus, selected });
   const values = results.map(r=>r.value);
   const ra = values.length ? Math.max(...values) : 0;
   const rb = values.length ? Math.min(...values) : 0;
-  const classification = classifyOp2Result(values,total,dt);
   return {
     label,
     dice: results,
-    selectedIndexes,
-    diceTotal,
+    ...score,
+    ...(dreadDie ? { dread: dreadDie } : {}),
     bonus: numericBonus,
-    total,
     ra,
     rb,
-    dt: classification.dt,
-    success: classification.success,
-    criticalSuccess: classification.criticalSuccess,
-    criticalFailure: classification.criticalFailure,
     createdAt: Date.now()
   };
 }
@@ -74,14 +78,11 @@ export function rollOp2Test({ dice = [], dt = null, bonus = 0, label = 'Teste', 
 // Recalcula um teste depois de mudar um dado (analise, rolar de novo) ou somar bonus.
 export function reviseResult(result, { index = null, value = null, addBonus = 0, critical = false, note = '' } = {}) {
   const dice = result.dice.map(d => d.index === index ? { ...d, value: Math.max(1, Math.min(d.sides, value)) } : d);
-  const selectedIndexes = [...dice].sort((a,b) => b.value - a.value || a.index - b.index).slice(0,3).map(d => d.index).sort((a,b) => a-b);
   const bonus = result.bonus + addBonus;
-  const diceTotal = dice.filter(d => selectedIndexes.includes(d.index)).reduce((sum,d) => sum + d.value, 0);
-  const total = diceTotal + bonus;
+  const score = scoreDice(dice, { dread: result.dread, dt: result.dt, bonus });
+  if (critical) Object.assign(score, { criticalSuccess: true, success: true });
   const values = dice.map(d => d.value);
-  const classification = classifyOp2Result(values, total, result.dt);
-  if (critical) Object.assign(classification, { criticalSuccess: true, success: true });
-  return { ...result, ...classification, dice, selectedIndexes, diceTotal, bonus, total,
+  return { ...result, ...score, dice, bonus,
     ra: Math.max(...values), rb: Math.min(...values), notes: note ? [...(result.notes || []), note].slice(-4) : (result.notes || []) };
 }
 

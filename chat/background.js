@@ -1,9 +1,9 @@
 import OBR,{buildText} from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHARACTERS} from './characters.js?v=1.7.0';
-import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,CHUNK_KEY,MAX_MESSAGE_LENGTH,mergeEntries,chunkEntries,makeId,bytes} from './chat-core.js?v=1.7.0';
-import {classifyOp2Result} from './roll.js?v=1.7.0';
-import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.7.0';
-import {getState as getPanelState,hideChatPanel,primeChatPanelGeometry,setChatPanelMode,syncChatPanelSize,toggleChatPanel,toggleChatPanelMaximize} from './panel-controller.js?v=1.7.0';
+import {CHARACTERS} from './characters.js?v=1.8.0';
+import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,CHUNK_KEY,MAX_MESSAGE_LENGTH,mergeEntries,chunkEntries,makeId,bytes} from './chat-core.js?v=1.8.0';
+import {scoreDice} from './roll.js?v=1.8.0';
+import {PANEL_CONTROL_CHANNEL,PANEL_MODE} from './panel-constants.js?v=1.8.0';
+import {getState as getPanelState,hideChatPanel,primeChatPanelGeometry,setChatPanelMode,syncChatPanelSize,toggleChatPanel,toggleChatPanelMaximize} from './panel-controller.js?v=1.8.0';
 
 let role='PLAYER',playerId='',connectionId='',roomId='',cachedHistory=[],writeQueue=Promise.resolve();
 
@@ -60,9 +60,9 @@ function primePanelResources(){
     './panel-constants.js',
     './panel.js',
     './panel-controller.js',
-    './fonts.css?v=1.7.0',
-    './styles.css?v=1.7.0',
-    './roll-card.css?v=1.7.0',
+    './fonts.css?v=1.8.0',
+    './styles.css?v=1.8.0',
+    './roll-card.css?v=1.8.0',
     './app.js',
     './characters.js',
     './chat-core.js',
@@ -87,11 +87,10 @@ const clampNumber=(value,min,max,fallback=0)=>{const n=Number(value);return Numb
 function sanitizeSimpleRoll(raw={}){const sides=ALLOWED_DICE.has(Number(raw.sides))?Number(raw.sides):20;const values=Array.isArray(raw.values)?raw.values.slice(0,12).map(v=>Math.trunc(clampNumber(v,1,sides,1))):[];const bonus=Math.trunc(clampNumber(raw.bonus,-999,999,0));return {label:String(raw.label||'Rolagem livre').slice(0,80),sides,count:values.length||Math.trunc(clampNumber(raw.count,1,12,1)),bonus,values,total:Math.trunc(clampNumber(raw.total,-9999,9999,values.reduce((a,b)=>a+b,0)+bonus)),createdAt:Number(raw.createdAt||Date.now())}}
 function sanitizeTestResult(raw={}){
   const dice=Array.isArray(raw.dice)?raw.dice.slice(0,4).map((d,index)=>{const sides=ALLOWED_DICE.has(Number(d?.sides))?Number(d.sides):4;return {index,sides,source:String(d?.source||`d${sides}`).slice(0,72),kind:String(d?.kind||'extra').slice(0,24),value:Math.trunc(clampNumber(d?.value,1,sides,1))}}):[];
-  const maxSum=Math.min(3,dice.length);let selectedIndexes=Array.isArray(raw.selectedIndexes)?raw.selectedIndexes.filter(i=>Number.isInteger(i)&&i>=0&&i<dice.length).slice(0,maxSum):[];
-  if(selectedIndexes.length!==maxSum)selectedIndexes=[...dice].sort((a,b)=>b.value-a.value||a.index-b.index).slice(0,maxSum).map(d=>d.index).sort((a,b)=>a-b);
-  const bonus=Math.trunc(clampNumber(raw.bonus,-999,999,0));const diceTotal=dice.filter(d=>selectedIndexes.includes(d.index)).reduce((sum,d)=>sum+d.value,0);const total=diceTotal+bonus;const values=dice.map(d=>d.value);
-  const classification=classifyOp2Result(values,total,raw.dt);
-  return {label:String(raw.label||'Teste').slice(0,110),dice,selectedIndexes,diceTotal,bonus,total,dt:classification.dt,success:classification.success,criticalSuccess:classification.criticalSuccess,criticalFailure:classification.criticalFailure,ra:values.length?Math.max(...values):0,heal:Math.trunc(clampNumber(raw.heal,0,999,0)),notes:Array.isArray(raw.notes)?raw.notes.slice(-4).map(n=>String(n).slice(0,60)):[],createdAt:Number(raw.createdAt||Date.now())};
+  const dreadSides=Number(raw.dread?.sides);const dread=ALLOWED_DICE.has(dreadSides)?{sides:dreadSides,value:Math.trunc(clampNumber(raw.dread.value,1,dreadSides,1))}:null;
+  const bonus=Math.trunc(clampNumber(raw.bonus,-999,999,0));const values=dice.map(d=>d.value);
+  const {selectedIndexes,diceTotal,total,...classification}=scoreDice(dice,{dread,dt:raw.dt,bonus,selected:raw.selectedIndexes});
+  return {label:String(raw.label||'Teste').slice(0,110),dice,...(dread?{dread}:{}),selectedIndexes,diceTotal,bonus,total,dt:classification.dt,success:classification.success,criticalSuccess:classification.criticalSuccess,criticalFailure:classification.criticalFailure,ra:values.length?Math.max(...values):0,heal:Math.trunc(clampNumber(raw.heal,0,999,0)),notes:Array.isArray(raw.notes)?raw.notes.slice(-4).map(n=>String(n).slice(0,60)):[],createdAt:Number(raw.createdAt||Date.now())};
 }
 function cleanEntry(raw,sender,character){const type=raw?.type==='test'||raw?.type==='simple-roll'?'roll':'message';const base={id:String(raw?.id||makeId()),createdAt:Number(raw?.createdAt||Date.now()),authorId:sender.id,authorName:character?.name||(sender.role==='GM'?'Mestre':sender.name||'Jogador'),characterId:character?.id||null,accent:character?.accent||(sender.role==='GM'?'#7757c8':sender.color||'#c8c1b5')};if(type==='message')return{...base,type:'message',text:String(raw?.text||'').slice(0,MAX_MESSAGE_LENGTH)};if(raw?.type==='simple-roll')return{...base,type:'simple-roll',roll:sanitizeSimpleRoll(raw.roll||{})};return{...base,type:'test',result:sanitizeTestResult(raw?.result||{})}}
 async function sceneReady(){try{return await OBR.scene.isReady()}catch{return false}}

@@ -1,11 +1,11 @@
 import OBR from 'https://esm.unpkg.com/@owlbear-rodeo/sdk@3.1.0';
-import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.7.0';
-import {rollOp2Test,rollSimple} from './roll.js?v=1.7.0';
-import {renderResultCard} from './roll-card.js?v=1.7.0';
-import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.7.0';
-import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.7.0';
-import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.7.0';
-import {clearHiddenRolls,gmRollsArePublic,gmRollsLabel,hiddenRolls,onGmRollsChange,publishRollEntry,removeHiddenRoll,setGmRollsPublic} from '../gm-rolls.js?v=1.7.0';
+import {CHARACTERS,defaultRuntimeState} from './characters.js?v=1.8.0';
+import {rollOp2Test,rollSimple} from './roll.js?v=1.8.0';
+import {renderResultCard} from './roll-card.js?v=1.8.0';
+import {CHAT_CHANNEL,ROOM_STATE_KEY,RECENT_KEY,MAX_MESSAGE_LENGTH,escapeHtml,makeId,mergeEntries,relativeTime} from './chat-core.js?v=1.8.0';
+import {normalizeRuntimeState,SYNC_CHANNEL} from './core-shared.js?v=1.8.0';
+import {closeChatPanel,getChatPanelExpanded,onChatPanelState,setChatPanelExpanded,syncChatPanelSize} from './panel.js?v=1.8.0';
+import {clearHiddenRolls,gmRollsArePublic,gmRollsLabel,hiddenRolls,onGmRollsChange,publishRollEntry,removeHiddenRoll,setGmRollsPublic} from '../gm-rolls.js?v=1.8.0';
 
 const $=s=>document.querySelector(s);
 // Onde a extensao de Fichas esta hospedada (Pages deste repo, raiz).
@@ -111,7 +111,12 @@ function freeRoll(){
   if(!state.pool.length){toast('SELECIONE PELO MENOS UM DADO.');return}
   const bonus=Number($('#freeBonus').value||0);
   const dice=state.pool.slice(0,4).map(s=>({sides:s,source:`d${s}`,kind:'free'}));
-  const result=rollOp2Test({dice,dt:state.roomState.testDt,bonus,label:poolLabel()});
+  const characterId=assignedId(),rt=characterId?state.roomState.characters[characterId]:null;
+  // abraçado: o dado de pavor vira um dado bônus deste teste (se couber)
+  const embraced=Boolean(rt?.dreadEmbrace&&dice.length<4);
+  if(embraced)dice.push({sides:rt.dread,source:'Pavor abraçado',kind:'dread-bonus'});
+  const result=rollOp2Test({dice,dt:state.roomState.testDt,bonus,label:poolLabel(),dread:embraced?0:rt?.dread});
+  if(rt?.dread&&OBR.isAvailable&&(embraced||result.dread?.value===1))requestSharedMutation({type:'dread-resolve',characterId,embraced,value:result.dread?.value}).catch(()=>toast('Não foi possível atualizar o pavor na ficha.'));
   const entry={id:makeId(),type:'test',createdAt:Date.now(),authorId:state.playerId,authorName:authorDisplay(),characterId:assignedId(),accent:getAccent(),result};
   sendEntry(entry);applyExecutorFailure(result);
 }
